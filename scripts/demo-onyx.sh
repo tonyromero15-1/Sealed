@@ -26,7 +26,7 @@ REVEAL_SECS="${REVEAL_SECS:-600}"
 FUND=5000000 # 5 GNOT per bidder
 
 modpath() { sed -n 's|^module = "\(.*\)"|\1|p' "$ROOT/realms/$1/gnomod.toml"; }
-SEALED="$(modpath sealed)"
+SEALED="$(modpath "${SEALED_DIR:-sealed/v2}")"
 TAVERN="$(modpath tavern)"
 TOKEN_KEY="$TAVERN.TAVERN"
 

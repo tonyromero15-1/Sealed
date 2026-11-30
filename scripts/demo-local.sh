@@ -10,20 +10,20 @@
 # deposits together are about 48 GNOT.
 #
 # Usage: scripts/demo-local.sh            (needs gno, gnokey, gnodev on PATH)
-# Env:   COMMIT_SECS / REVEAL_SECS        phase lengths (default 45 / 40)
+# Env:   COMMIT_SECS / REVEAL_SECS        phase lengths (default 70 / 65; v2 needs >= 60)
 #        OUT                              output dir (default ./demo-out)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${OUT:-$ROOT/demo-out}"
 KEYS="$OUT/keys"            # throwaway local keys, gitignored
-COMMIT_SECS="${COMMIT_SECS:-45}"
-REVEAL_SECS="${REVEAL_SECS:-40}"
+COMMIT_SECS="${COMMIT_SECS:-70}"
+REVEAL_SECS="${REVEAL_SECS:-65}"
 RPC="127.0.0.1:26657"
 CHAIN="dev"
 # Package paths come from gnomod.toml, so the demo follows set-namespace.sh.
 modpath() { sed -n 's|^module = "\(.*\)"|\1|p' "$ROOT/realms/$1/gnomod.toml"; }
-SEALED="$(modpath sealed)"
+SEALED="$(modpath "${SEALED_DIR:-sealed/v2}")"
 TAVERN="$(modpath tavern)"
 TOKEN_KEY="$TAVERN.TAVERN"
 GNOT=1000000
@@ -44,7 +44,7 @@ done
 log "starting gnodev"
 gnodev local -home "$KEYS" -no-watch -empty-blocks -empty-blocks-interval 1 \
   -node-rpc-listener "$RPC" -web-listener 127.0.0.1:8888 \
-  "$ROOT/realms/tavern" "$ROOT/realms/sealed" >"$OUT/gnodev.log" 2>&1 &
+  "$ROOT/realms/tavern" "$ROOT/realms/${SEALED_DIR:-sealed/v2}" >"$OUT/gnodev.log" 2>&1 &
 GNODEV_PID=$!
 trap 'kill $GNODEV_PID 2>/dev/null || true' EXIT
 for _ in $(seq 1 120); do
@@ -145,4 +145,6 @@ for n in seller alice bob carol dave erin; do
   echo "$n: $(qeval "$TAVERN.BalanceOf(\"${ADDR[$n]}\")")"
 done | tee "$OUT/balances.txt"
 echo "sealed escrow: $(qeval "$TAVERN.BalanceOf(\"$SEALED_ADDR\")")" | tee -a "$OUT/balances.txt"
+log "independent check (scripts/verify.py)"
+python3 -I "$ROOT/scripts/verify.py" --rpc "http://$RPC" --realm "$SEALED" --id "$ID" | tee "$OUT/verify.txt"
 log "done: outputs in $OUT"
