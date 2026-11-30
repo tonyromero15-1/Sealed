@@ -2,155 +2,112 @@
 
 **Sealed-bid token launches. Speed becomes worthless.**
 
-On-chain launches reward speed: snipers and bots buy first, and humans lose.
-SEALED runs a token launch as a **sealed-bid, uniform-price auction** on
-[Gno.land](https://gno.land):
+| | |
+|---|---|
+| 🌐 **Live site** | [LIVE SITE: paste the Vercel link here] |
+| ⛓️ **Realm on Onyx (v2)** | https://onyx.testnets.gno.land/r/g15xk7p2u3q6epjq5kfyew2lku5epakfnat7fj40/sealed/v2 |
+| 🎬 **Demo video** | [DEMO VIDEO: paste the link here] |
+| 🏆 Built for | Gnome Tavern hackathon (Gno.land × DoraHacks), written in Gno, live on the `onyx-1` testnet |
 
-1. **Commit.** Buyers post only `sha256(bidder|price|amount|salt)` plus a
-   GNOT deposit. Nobody can see any bid.
-2. **Reveal.** Buyers open their bids. The realm re-hashes each one and checks
-   it against the commitment, and checks that the deposit covers
-   `price × amount`.
-3. **Settle.** Anyone can trigger it. Bids fill from the highest price down
-   until supply runs out. **Every winner pays the same clearing price**, the
-   lowest filled bid. Ties at that price split pro-rata, and the units lost
-   to rounding go to the largest remainders, tie-broken by a hash of every
-   revealed salt. Being first means nothing.
+## Try it in 2 minutes
 
-Then everyone pulls their own funds with `Claim`: winners get tokens plus
-their change, losers get a refund, and the seller gets the sale proceeds plus
-unsold tokens.
+1. **Wallet:** install [Adena](https://www.adena.app) (a browser extension) and create an account.
+2. **Free test GNOT:** open [faucet.gno.land](https://faucet.gno.land), pick **Onyx**, paste your `g1…` address and request 100 GNOT.
+3. **Open the live site** and press **Connect Adena**. The site switches Adena to Onyx for you.
+4. **Bid:** open an auction in the 🔒 Commit phase, enter a price and an amount, and press **Seal my bid**. Keep the backup file it downloads, then approve in Adena.
+5. **Reveal, then claim:** when the countdown reaches 🔓 Reveal, press **Reveal my bid**. After that window closes, anyone can press **Settle**, and you press **Claim** for your tokens and change.
 
-**No-shows:** a bid that is committed but never revealed loses 10% of its
-deposit. That forfeit goes to the **winners, in proportion to tokens won**,
-never to the seller. So a seller who fakes demand with bids that never reveal
-only pays the real buyers. If nobody wins, the forfeit is **burned**: it stays
-locked in the realm, and no one can withdraw it.
+No auction open? Go to **Launch**, press **Get 10,000 test TAVERN**, and launch your own with short windows (2 min to bid, 1 min to reveal).
 
-Built for the Gnome Tavern hackathon (Gno.land × DoraHacks). Written in Gno
-for the Onyx testnet.
+## How it works
 
-## Example (from the local demo)
+1. **Commit.** You send only `sha256(you | price | amount | salt)` plus a GNOT deposit. Nobody can see your bid, not even the seller.
+2. **Reveal.** After bidding closes, you open your bid. The realm re-hashes it and checks that your deposit covers `price × amount`.
+3. **Settle.** Bids fill from the highest price down until the supply runs out. **Every winner pays the same price: the lowest winning bid.** Then everyone pulls their own funds with `Claim`.
 
-100 TAVERN for sale, reserve 0.05 GNOT. Five sealed bids, one never revealed:
+## Why sealed bids beat bots
 
-| Bidder | Bid | Wanted | Won | Pays (at 0.2 GNOT) | Forfeit share | Result |
-|---|---:|---:|---:|---:|---:|---|
-| alice | 0.3 GNOT | 30 | 30 | 6 GNOT | +0.6 GNOT | Won |
-| bob | 0.25 GNOT | 25 | 25 | 5 GNOT | +0.5 GNOT | Won |
-| carol | 0.2 GNOT | 40 | 30 | 6 GNOT | +0.6 GNOT | Partial (pro-rata tie) |
-| dave | 0.2 GNOT | 20 | 15 | 3 GNOT | +0.3 GNOT | Partial (pro-rata tie) |
-| erin | sealed | — | 0 | 0 | — | No reveal: loses 2 of 20 GNOT |
+- **On a normal launch, speed is everything.** Bots watch the mempool, buy in the first block, and sell to humans at a markup.
+- **Here there is nothing to watch.** Bids are hashes until bidding closes, so there's no price to react to and no order to jump.
+- **Speed is worth zero.** Commit time and reveal time never affect who wins or what they pay. Equal bids at the clearing price split pro-rata.
+- **There's no reason to overpay.** Winners pay the clearing price, not their own bid, so the best strategy is simply bidding what the token is worth to you.
+- **Faking demand doesn't pay.** If a seller sprays fake bids and never reveals them, those bids lose 10% of their deposit, and that goes to the real winners, never to the seller.
 
-Clearing price is **0.2 GNOT** for everyone. Alice bid 0.3 but pays 0.2, so
-there's no reason to race or overpay. The seller receives exactly the 20 GNOT
-of sales. Every phase's page output is in [`docs/LOCAL-DEMO.md`](docs/LOCAL-DEMO.md).
+## Edge cases handled (50 tests)
+
+| Case | What happens |
+|---|---|
+| Wrong salt, wrong price, too-small deposit | Reveal rejected |
+| Second bid from the same address | Rejected: one sealed bid per address |
+| Commit, reveal or settle outside its window | Rejected |
+| Bidder never reveals | Loses 10%; the 10% goes to the winners by tokens won, and is burned if nobody wins |
+| Zero bids, or nothing at the reserve price | Nothing sells; the seller gets every token back and bidders get full refunds |
+| Tie at the clearing price | Pro-rata. Units lost to rounding go to the largest remainders, with exact ties broken by a hash of every revealed salt (no bidder controls it, and timing never matters) |
+| More tied bidders than units left | Still sells every unit (this sold nothing in v1; fixed in v2) |
+| A bid for more than the whole supply | Counts as the supply, so over-asking can't grab a bigger share |
+| Claiming twice, or claiming with nothing owed | Rejected; each party is paid exactly once |
+| A stranger settles | Allowed. Settling moves no funds |
+| Very short windows | Each phase lasts at least 60 s, at most 30 days |
+| A deposit sent through another contract | Rejected: commits must come straight from a wallet |
+
+`gno test ./realms/...` runs them: v1 21, v2 29. Web: `cd web && npm test` (11), including proof that the page hashes bids exactly like the realm.
+
+## Verify any auction yourself
+
+`scripts/verify.py` reads an auction's bids and reveals from the chain, recomputes the clearing price and every payout with its own code, and prints **MATCH** or **MISMATCH**. On v2 it also re-hashes every revealed bid against its commitment.
+
+```sh
+python3 scripts/verify.py --realm gno.land/r/g15xk7p2u3q6epjq5kfyew2lku5epakfnat7fj40/sealed/v2 --id 1
+python3 scripts/verify.py --realm gno.land/r/g15xk7p2u3q6epjq5kfyew2lku5epakfnat7fj40/sealed/v1 --id 1
+# ... MATCH: the realm's results equal an independent recomputation from the revealed bids.
+```
+
+## On-chain record (onyx-1)
+
+| What | Where | Proof |
+|---|---|---|
+| `sealed/v2` (current) | `gno.land/r/g15xk7p2u3q6epjq5kfyew2lku5epakfnat7fj40/sealed/v2` | tx `c5210a38…340bba`, [DEPLOYMENTS](docs/DEPLOYMENTS.md) |
+| `sealed/v1` (first version, kept as is) | `…/sealed/v1` | [DEPLOYMENTS](docs/DEPLOYMENTS.md) |
+| `tavern/v1` (demo token) | `…/tavern/v1` | [DEPLOYMENTS](docs/DEPLOYMENTS.md) |
+| v1 auction #1: 3 bids, 1 no-show | [page](https://onyx.testnets.gno.land/r/g15xk7p2u3q6epjq5kfyew2lku5epakfnat7fj40/sealed/v1:auction/1) | every tx and page in [LIVE-DEMO](docs/LIVE-DEMO.md); verify.py MATCH |
+| v2 auction #1: tie-break on chain | [page](https://onyx.testnets.gno.land/r/g15xk7p2u3q6epjq5kfyew2lku5epakfnat7fj40/sealed/v2:auction/1) | winner predicted before settling, then matched: [LIVE-DEMO-V2](docs/LIVE-DEMO-V2.md) |
+| v2 auction #2: the demo video's auction | [page](https://onyx.testnets.gno.land/r/g15xk7p2u3q6epjq5kfyew2lku5epakfnat7fj40/sealed/v2:auction/2) | |
 
 ## Known limitations
 
-- **Reveals are public as they happen.** During the reveal window, later
-  revealers can see earlier bids before deciding to reveal. Not revealing
-  costs 10%, which limits this, but it is still information.
-- **Deposits show maximum size.** A deposit is visible during the commit
-  phase and caps `price × amount`. Bidders can over-deposit to hide their
-  real bid. The extra is refunded.
-- **Future work: encrypted bids.** For example, threshold or timelock
-  encryption, so nothing about any bid leaks until settlement and no
-  separate reveal step is needed.
-- **The token's own realm controls its ledger.** A malicious token could
-  burn escrowed tokens. SEALED is only as trustworthy as the token being sold.
-- **Forfeit rounding dust** (under 1 ugnot per winner) is burned. (In v1,
-  pro-rata rounding dust also went back to the seller unsold; v2 sells it.)
-- **Up to 200 bids per auction**, so `Settle` always fits in a block.
+- **Reveals are public as they happen.** Later revealers can see earlier bids before deciding to reveal. The 10% forfeit limits this, but it is still information.
+- **Deposits are visible** and cap `price × amount`. Bidders can over-deposit to hide their size (the page has a "hide my size" option); the extra is refunded.
+- **Future work: encrypted bids** (threshold or timelock encryption), so nothing leaks until settlement and there's no separate reveal step.
+- **The token's own realm controls its ledger.** A malicious token could interfere with escrowed tokens. SEALED is as trustworthy as the token being sold.
+- **Up to 200 bids per auction**, so `Settle` always fits in a block. Forfeit rounding dust (under 1 ugnot per winner) is burned.
 
-## Layout
+## For developers
 
 ```
-realms/sealed/v2/  gno.land/r/<ns>/sealed/v2: the current auction realm (live)
-  sealed.gno        types, CreateAuction / Commit / Reveal / Settle / Claim
-  settle.gno        clearing price, largest-remainder tie split, forfeit shares
-  read.gno          JSON read functions for frontends and verifiers
-  render.gno        gnoweb pages (home + auction page)
-  sealed_test.gno   29 tests
-realms/sealed/v1/ gno.land/r/<ns>/sealed/v1: the first deployed version, kept
-                  byte-for-byte as deployed (21 tests); holds live auction #1
-realms/tavern/    gno.land/r/<ns>/tavern/v1: demo GRC20 (TAVERN) with a faucet
-scripts/
-  setup-gno.sh      install gno/gnokey/gnodev at Onyx's version
-  demo-local.sh     full lifecycle on gnodev with 6 throwaway accounts
-  deploy-onyx.sh    deploy package folders to onyx-1 (source files only)
-  verify.py         re-check a settled auction from chain state: MATCH / MISMATCH
-  commitment.sh     make a commitment hash locally
-  set-namespace.sh  switch the namespace (Onyx needs your g1 address)
-  rpc-relay.py      only for sandboxes where gnokey can't use the HTTPS proxy
-web/              bidder page: Vite + React + Tailwind, Adena wallet (see web/README.md)
-docs/
-  RESEARCH.md       Onyx details, current Gno syntax, reference projects
-  LIVE-DEMO.md      v1 auction #1 on onyx-1: every tx hash and page
-  LIVE-DEMO-V2.md   v2 auction #1 on onyx-1: the tie-break, predicted then verified
-  img/              screenshots of the web page (desktop and phone)
-  LOCAL-DEMO.md     Render output of every demo phase
-  DEPLOYMENTS.md    Onyx package paths, tx hashes, status
+realms/sealed/v2/  current realm: sealed.gno (entry points), settle.gno (clearing, ties,
+                   forfeits), read.gno (JSON reads), render.gno (gnoweb pages), tests
+realms/sealed/v1/  first version, byte-for-byte as deployed
+realms/tavern/     demo GRC20 with a faucet
+web/               the site: Vite + React + Tailwind + Adena (see web/README.md)
+scripts/           setup-gno.sh, demo-local.sh, demo-onyx.sh, deploy-onyx.sh, verify.py, ...
+docs/              RESEARCH, DEPLOYMENTS, LIVE-DEMO, LIVE-DEMO-V2, LOCAL-DEMO, img/
 ```
 
-Paths are versioned, so fixes ship as a new version next to the old one
-instead of replacing deployed code. v2 is the one to use; what changed from
-v1 is in [`docs/DEPLOYMENTS.md`](docs/DEPLOYMENTS.md). `<ns>` is currently
-`g15xk7p2u3q6epjq5kfyew2lku5epakfnat7fj40`, the testnet deployer address.
-
-## API
-
-| Function | Who | What |
+| v2 function | Who | What |
 |---|---|---|
-| `CreateAuction(token, supply, reservePrice, commitEnd, revealEnd) uint64` | seller | Escrows `supply` of the GRC20 `token` (its grc20reg key, e.g. `gno.land/r/<ns>/tavern/v1.TAVERN`). Approve `Address()` on the token first. Times are Unix seconds. |
-| `Commit(id, commitment)` + `-send <deposit>ugnot` | bidder | One sealed bid per address. Deposit ≥ 0.1 GNOT. |
-| `Reveal(id, price, amount, salt)` | bidder | Must match the commitment, and deposit must be ≥ `price × amount`. |
-| `Settle(id)` | anyone | After the reveal window closes. Moves no funds. |
-| `Claim(id)` | bidder / seller | Pulls what you're owed. Settles first if needed. |
-| `MakeCommitment(bidder, price, amount, salt)` | read-only | Same hash as `scripts/commitment.sh`. |
-| `AuctionCount()`, `GetAuction(id)`, `GetAuctions(offset, limit)` | read-only (v2) | Auctions as JSON, newest first. |
-| `GetBid(id, addr)`, `GetBids(id, offset, limit)` | read-only (v2) | A bid with its outcome (filled, cost, refund, forfeit share, status) as JSON. Salts appear once revealed. |
+| `CreateAuction(token, supply, reservePrice, commitEnd, revealEnd)` | seller | Escrows a GRC20 (by its `grc20reg` key) after the seller approves `Address()` |
+| `Commit(id, commitment)` + `-send <deposit>ugnot` | bidder | One sealed bid per address; deposit ≥ 0.1 GNOT |
+| `Reveal(id, price, amount, salt)` | bidder | Must match the commitment |
+| `Settle(id)` / `Claim(id)` | anyone / each party | Fix the results / pull what you're owed |
+| `GetAuctions`, `GetAuction`, `GetBid`, `GetBids`, `AuctionCount` | read-only | JSON (amounts as digit strings) |
 
-In the JSON, ids, counts and Unix times are numbers, and token or ugnot
-amounts are strings of plain digits (int64 doesn't fit a JavaScript number).
-Each phase lasts 60 s to 30 days.
-
-Units: `price` and `reservePrice` are **ugnot per token unit**
-(1 GNOT = 1,000,000 ugnot). `supply` and `amount` are token units.
-
-## Run it
+Prices are ugnot per token unit (1 GNOT = 1,000,000 ugnot).
 
 ```sh
-scripts/setup-gno.sh            # once: tools at Onyx's version + offline package cache
-gno test ./realms/...           # 50 tests (v1: 21, v2: 29)
-python3 scripts/verify_test.py  # verifier self-tests
-scripts/verify.py --realm gno.land/r/<ns>/sealed/v1 --id 1   # MATCH / MISMATCH
-scripts/demo-local.sh           # full lifecycle on gnodev, pages saved to demo-out/
-scripts/demo-onyx.sh            # one real auction on onyx-1 (3 fresh bidder keys)
-cd web && npm install && npm run dev   # bidder page against Onyx
-scripts/deploy-onyx.sh <key>    # deploy to onyx-1 (after set-namespace.sh <your g1 addr>)
+scripts/setup-gno.sh                 # gno tools at Onyx's version
+gno test ./realms/...                # realm tests
+scripts/demo-local.sh                # full auction on a local chain, then verify.py
+cd web && npm install && npm run dev # the site, against Onyx
 ```
 
-Make a bid by hand against a running `gnodev`:
-
-```sh
-scripts/commitment.sh g1YOURADDR 200000 10          # prints salt + commitment
-gnokey maketx call -pkgpath gno.land/r/<ns>/sealed/v2 -func Commit \
-  -args 1 -args <commitment> -send 2000000ugnot \
-  -gas-fee 1000000ugnot -gas-wanted 50000000 -broadcast -chainid dev -remote 127.0.0.1:26657 KEY
-```
-
-## Status
-
-- [x] Day 1: research, realm, tests, local demo
-- [x] Day 2: forfeits to winners (not seller), versioned paths, deploy tooling
-- [x] Day 2: **live on onyx-1**:
-  [sealed/v1](https://onyx.testnets.gno.land/r/g15xk7p2u3q6epjq5kfyew2lku5epakfnat7fj40/sealed/v1),
-  [tavern/v1](https://onyx.testnets.gno.land/r/g15xk7p2u3q6epjq5kfyew2lku5epakfnat7fj40/tavern/v1)
-  (tx hashes in [`docs/DEPLOYMENTS.md`](docs/DEPLOYMENTS.md))
-- [x] Day 3: live auction on onyx-1 ([`docs/LIVE-DEMO.md`](docs/LIVE-DEMO.md)), bidder web page (not deployed)
-- [x] Day 4: **sealed/v2 live on onyx-1** (JSON reads, fair tie splits), verifier, seller launch page, phone layout, Vercel config
-- [ ] Deploy the web page, demo video, submission (target Dec 16)
-
-Keys in this repo: none. `.gitignore` blocks key files. The deployer is a
-testnet-only key kept outside the repo.
+No keys or mnemonics are in this repo. Everything ran with testnet-only keys.

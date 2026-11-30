@@ -16,6 +16,9 @@
 #        SUPPLY / RESERVE  sale size and reserve in ugnot (default 8 / 100000)
 #        BIDS_SPEC   "name price amount deposit;..." (default: the v1 run's bids)
 #        NOSHOW      bidder that never reveals (default bidder3; "" = all reveal)
+#        FUND        ugnot sent to each bidder first (default 5000000; 0 = skip)
+#        CLAIMERS    who claims after settling (default "bidder1 bidder2 bidder3 seller";
+#                    "" = nobody, e.g. to leave claiming to people on camera)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -27,7 +30,8 @@ SELLER="${SELLER:-sealed-deployer}"
 BIDDER_HOME="${BIDDER_HOME:-$HOME/.sealed-bidders}"
 COMMIT_SECS="${COMMIT_SECS:-600}"
 REVEAL_SECS="${REVEAL_SECS:-600}"
-FUND=5000000 # 5 GNOT per bidder
+FUND="${FUND:-5000000}" # per bidder; 0 skips funding
+CLAIMERS="${CLAIMERS-bidder1 bidder2 bidder3 seller}"
 SUPPLY="${SUPPLY:-8}"
 RESERVE="${RESERVE:-100000}"
 NOSHOW="${NOSHOW-bidder3}"
@@ -103,6 +107,7 @@ SEALED_ADDR=$(qeval "$SEALED.Address()" | sed -E 's/.*"(g1[0-9a-z]+)".*/\1/')
 
 log "fund bidders (5 GNOT each, plain bank sends)"
 for b in "${BIDDERS[@]}"; do
+  [ "$FUND" = 0 ] && break
   gk seller "fund $b" -- send -to "${ADDR[$b]}" -send "${FUND}ugnot"
 done
 
@@ -158,7 +163,7 @@ log "bidder3 (anyone can): Settle"
 call bidder3 "Settle" "$SEALED" Settle "" -- "$ID"
 render "auction/$ID" 07-auction-settled.md
 
-for w in bidder1 bidder2 bidder3 seller; do
+for w in $CLAIMERS; do
   log "$w: Claim"
   call "$w" "Claim $w" "$SEALED" Claim "" -- "$ID"
 done
