@@ -86,7 +86,7 @@ export default function App() {
         {walletErr && <Notice tone="error">{walletErr}</Notice>}
       </div>
 
-      <main>
+      <main className="min-w-0">
         {route.page === "home" && <Home />}
         {route.page === "launch" && <LaunchPage address={address} onConnect={doConnect} />}
         {route.page === "auction" && (

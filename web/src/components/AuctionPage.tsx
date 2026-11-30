@@ -26,10 +26,10 @@ export function AuctionPage({ realm, id, address, onConnect }: { realm: RealmInf
   const end = phase === "Commit" ? a.commitEnd : phase === "Reveal" ? a.revealEnd : 0;
 
   return (
-    <section className="grid gap-6">
+    <section className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <Link to="/" className="w-fit text-sm text-ink-300 hover:text-seal">← All auctions</Link>
 
-      <div className="card p-6">
+      <div className="card min-w-0 p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="font-mono text-sm text-ink-500">
@@ -99,7 +99,7 @@ function Timeline({ a, now }: { a: Auction; now: number }) {
 function Results({ a, bids, me }: { a: Auction; bids: Bid[]; me: string | null }) {
   const sorted = [...bids].sort((x, y) => (x.revealed !== y.revealed ? (x.revealed ? -1 : 1) : x.price === y.price ? 0 : x.price > y.price ? -1 : 1));
   return (
-    <div className="card p-6">
+    <div className="card min-w-0 p-4 sm:p-6">
       <h2 className="text-lg font-semibold">✅ Results</h2>
       <div className="mt-4 grid grid-cols-2 gap-5 sm:grid-cols-4">
         <Stat label="Clearing price" value={<span className="text-seal">{formatGNOT(a.clearingPrice)}</span>} hint={`every winner pays this per ${a.symbol}`} />
@@ -107,8 +107,25 @@ function Results({ a, bids, me }: { a: Auction; bids: Bid[]; me: string | null }
         <Stat label="Total raised" value={formatGNOT(a.raised)} hint={a.sellerClaimed ? "seller claimed ✓" : "to the seller"} />
         <Stat label="Forfeits" value={formatGNOT(a.forfeits)} hint={a.burned > 0n ? `${formatGNOT(a.burned)} burned` : "shared by winners"} />
       </div>
-      <div className="mt-6 overflow-x-auto">
-        <table className="w-full min-w-[640px] text-sm">
+      {/* Phones: one card per bid */}
+      <div className="mt-6 grid gap-2 sm:hidden">
+        {sorted.map((b) => (
+          <div key={b.bidder} className={`rounded-xl border p-3 text-sm ${b.bidder === me ? "border-seal/50 bg-seal-dim/40" : "border-ink-700"}`}>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-xs">{shortAddr(b.bidder)}{b.bidder === me && <span className="ml-1 text-seal">you</span>}</span>
+              <span className="text-xs font-semibold">{b.status}{b.claimed ? " · claimed ✓" : ""}</span>
+            </div>
+            <div className="mt-2 grid grid-cols-3 gap-2 text-xs">
+              <div><div className="text-ink-500">Bid</div>{b.revealed ? `${formatGNOT(b.price)} × ${formatInt(b.amount)}` : "sealed"}</div>
+              <div><div className="text-ink-500">Won</div>{formatInt(b.filled)} for {formatGNOT(b.cost)}</div>
+              <div><div className="text-ink-500">Gets back</div>{formatGNOT(b.refund + b.forfeitShare)}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+      {/* Wider screens: the full table */}
+      <div className="mt-6 hidden overflow-x-auto sm:block">
+        <table className="w-full min-w-[640px] whitespace-nowrap text-sm">
           <thead className="text-left text-xs uppercase tracking-wide text-ink-500">
             <tr>
               <th className="py-2">Bidder</th><th className="text-right">Bid</th><th className="text-right">Wanted</th><th className="text-right">Won</th>

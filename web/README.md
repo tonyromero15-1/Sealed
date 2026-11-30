@@ -87,3 +87,11 @@ width (390 px) with no sideways scrolling.
 
 The v2 read functions resolved everything that was on the "missing" list
 (count, auction, bid with outcome, paged bidders, plain numbers).
+
+## Screenshots
+
+| Desktop | Phone |
+|---|---|
+| ![Home](../docs/img/web-home.png) | ![Home on a phone](../docs/img/web-home-phone.png) |
+| ![v2 auction #1 results](../docs/img/web-v2-results.png) | ![Results on a phone](../docs/img/web-v2-results-phone.png) |
+| ![Launch page](../docs/img/web-launch.png) | ![Faucet hint for a new wallet](../docs/img/web-launch-phone-faucet.png) |

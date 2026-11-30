@@ -86,7 +86,9 @@ scripts/
 web/              bidder page: Vite + React + Tailwind, Adena wallet (see web/README.md)
 docs/
   RESEARCH.md       Onyx details, current Gno syntax, reference projects
-  LIVE-DEMO.md      a real auction on onyx-1: every tx hash and page
+  LIVE-DEMO.md      v1 auction #1 on onyx-1: every tx hash and page
+  LIVE-DEMO-V2.md   v2 auction #1 on onyx-1: the tie-break, predicted then verified
+  img/              screenshots of the web page (desktop and phone)
   LOCAL-DEMO.md     Render output of every demo phase
   DEPLOYMENTS.md    Onyx package paths, tx hashes, status
 ```

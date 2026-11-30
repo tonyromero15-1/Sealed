@@ -25,3 +25,10 @@ tmp/
 .idea/
 .vscode/
 *.swp
+
+# Python
+__pycache__/
+*.pyc
+
+# Example env files are public templates (no secrets): keep them
+!.env.example

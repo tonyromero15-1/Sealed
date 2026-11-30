@@ -23,7 +23,7 @@ export function Home() {
   const { data, error } = useLoader(listAuctions, [], 15_000);
 
   return (
-    <section className="grid gap-10">
+    <section className="grid grid-cols-[minmax(0,1fr)] gap-10">
       <div>
         <h1 className="text-3xl font-bold tracking-tight sm:text-5xl">Sealed-bid token launches.</h1>
         <p className="mt-3 text-lg text-ink-300 sm:text-xl">Speed becomes worthless.</p>

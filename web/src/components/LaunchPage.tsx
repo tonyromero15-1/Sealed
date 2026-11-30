@@ -114,7 +114,7 @@ export function LaunchPage({ address, onConnect }: { address: string | null; onC
   };
 
   return (
-    <section className="grid gap-6">
+    <section className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <Link to="/" className="w-fit text-sm text-ink-300 hover:text-seal">← All auctions</Link>
       <div>
         <h1 className="text-2xl font-bold sm:text-3xl">Launch a token</h1>
