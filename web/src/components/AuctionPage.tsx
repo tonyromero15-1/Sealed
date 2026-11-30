@@ -1,25 +1,25 @@
 import { useCallback, useState } from "react";
-import { GNOWEB_URL, REALM_PATH } from "../config";
+import { GNOWEB_URL, type RealmInfo } from "../config";
 import { useLoader, useNow } from "../hooks";
 import { formatCountdown, formatGNOT, formatInt, formatTime, shortAddr } from "../lib/format";
 import { getAuction, getBid, listBids, phaseAt, type Auction, type Bid } from "../lib/sealed";
 import { BidActions } from "./BidActions";
-import { Mono, Notice, PhaseBadge, Stat } from "./ui";
+import { Link, Mono, Notice, PhaseBadge, Stat } from "./ui";
 
-export function AuctionPage({ id, address, onBack, onConnect }: { id: number; address: string | null; onBack: () => void; onConnect: () => void }) {
+export function AuctionPage({ realm, id, address, onConnect }: { realm: RealmInfo; id: number; address: string | null; onConnect: () => void }) {
   const now = useNow();
   const [flash, setFlash] = useState<string | null>(null);
   const load = useCallback(async () => {
-    const a = await getAuction(id);
+    const a = await getAuction(realm, id);
     const [mine, bids] = await Promise.all([
-      address ? getBid(id, address) : Promise.resolve(null),
-      a.settled ? listBids(id, a.sealedBids) : Promise.resolve([] as Bid[]),
+      address ? getBid(realm, id, address) : Promise.resolve(null),
+      a.settled ? listBids(realm, id, a.sealedBids) : Promise.resolve([] as Bid[]),
     ]);
     return { a, mine, bids };
-  }, [id, address]);
+  }, [realm, id, address]);
   const { data, error, refresh } = useLoader(load, [load], 8_000);
 
-  if (error) return <Notice tone="error">Could not load auction #{id}: {error}</Notice>;
+  if (error) return <Notice tone="error">Could not load {realm.version} auction #{id}: {error} <Link to="/" className="underline">Back to all auctions</Link></Notice>;
   if (!data) return <div className="text-ink-500">Loading auction #{id} from Onyx…</div>;
   const { a, mine, bids } = data;
   const phase = phaseAt(a, now);
@@ -27,12 +27,15 @@ export function AuctionPage({ id, address, onBack, onConnect }: { id: number; ad
 
   return (
     <section className="grid gap-6">
-      <button onClick={onBack} className="w-fit text-sm text-ink-300 hover:text-seal">← All auctions</button>
+      <Link to="/" className="w-fit text-sm text-ink-300 hover:text-seal">← All auctions</Link>
 
       <div className="card p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="font-mono text-sm text-ink-500">Auction #{a.id}</div>
+            <div className="font-mono text-sm text-ink-500">
+              Auction #{a.id} · {a.realm.version}
+              {a.realm.version === "v1" && <span className="ml-2 font-sans text-xs text-ink-500">the first live auction, kept as a record</span>}
+            </div>
             <h1 className="text-2xl font-bold">{formatInt(a.supply)} {a.symbol}</h1>
           </div>
           <div className="text-right">
@@ -68,7 +71,7 @@ export function AuctionPage({ id, address, onBack, onConnect }: { id: number; ad
 
       {a.settled && <Results a={a} bids={bids} me={address} />}
 
-      <a className="text-xs text-ink-500 hover:text-seal" href={`${GNOWEB_URL}/${REALM_PATH.replace(/^gno\.land\//, "")}:auction/${a.id}`} target="_blank" rel="noreferrer">
+      <a className="text-xs text-ink-500 hover:text-seal" href={`${GNOWEB_URL}/${a.realm.path.replace(/^gno\.land\//, "")}:auction/${a.id}`} target="_blank" rel="noreferrer">
         View this auction's realm page on gnoweb ↗
       </a>
     </section>

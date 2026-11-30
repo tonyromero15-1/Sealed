@@ -12,6 +12,10 @@
 #        SELLER_HOME / SELLER  deployer keybase + key name
 #        BIDDER_HOME           keybase for the bidder keys (created if missing)
 #        COMMIT_SECS / REVEAL_SECS  (default 600 / 600)
+#        SEALED_DIR  realm folder under realms/ (default sealed/v2)
+#        SUPPLY / RESERVE  sale size and reserve in ugnot (default 8 / 100000)
+#        BIDS_SPEC   "name price amount deposit;..." (default: the v1 run's bids)
+#        NOSHOW      bidder that never reveals (default bidder3; "" = all reveal)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -24,6 +28,9 @@ BIDDER_HOME="${BIDDER_HOME:-$HOME/.sealed-bidders}"
 COMMIT_SECS="${COMMIT_SECS:-600}"
 REVEAL_SECS="${REVEAL_SECS:-600}"
 FUND=5000000 # 5 GNOT per bidder
+SUPPLY="${SUPPLY:-8}"
+RESERVE="${RESERVE:-100000}"
+NOSHOW="${NOSHOW-bidder3}"
 
 modpath() { sed -n 's|^module = "\(.*\)"|\1|p' "$ROOT/realms/$1/gnomod.toml"; }
 SEALED="$(modpath "${SEALED_DIR:-sealed/v2}")"
@@ -101,14 +108,14 @@ done
 
 log "seller: TAVERN faucet + approve SEALED for 8"
 call seller "tavern.Faucet" "$TAVERN" Faucet "" --
-call seller "tavern.Approve" "$TAVERN" Approve "" -- "$SEALED_ADDR" 8
+call seller "tavern.Approve" "$TAVERN" Approve "" -- "$SEALED_ADDR" "$SUPPLY"
 
 NOW=$(date +%s)
 COMMIT_END=$((NOW + COMMIT_SECS))
 REVEAL_END=$((COMMIT_END + REVEAL_SECS))
 echo "$COMMIT_END $REVEAL_END" >"$OUT/windows.txt"
-log "seller: CreateAuction(8 TAVERN, reserve 0.1 GNOT, commit until $(date -u -d @$COMMIT_END +%T), reveal until $(date -u -d @$REVEAL_END +%T))"
-call seller "CreateAuction" "$SEALED" CreateAuction "" -- "$TOKEN_KEY" 8 100000 "$COMMIT_END" "$REVEAL_END"
+log "seller: CreateAuction($SUPPLY TAVERN, reserve ${RESERVE}ugnot, commit until $(date -u -d @$COMMIT_END +%T), reveal until $(date -u -d @$REVEAL_END +%T))"
+call seller "CreateAuction" "$SEALED" CreateAuction "" -- "$TOKEN_KEY" "$SUPPLY" "$RESERVE" "$COMMIT_END" "$REVEAL_END"
 ID=$(sed -n 's/^(\([0-9]*\) uint64)$/\1/p' "$OUT/tx-$(($(wc -l <"$TXS") - 1)).txt")
 echo "$ID" >"$OUT/id.txt"
 echo "   auction id: $ID"
@@ -121,6 +128,7 @@ BIDS=(
   "bidder2 300000 6 1800000" # 0.3 GNOT x 6 = 1.8 GNOT
   "bidder3 400000 5 2000000" # 0.4 GNOT x 5, never reveals
 )
+if [ -n "${BIDS_SPEC:-}" ]; then IFS=';' read -r -a BIDS <<<"$BIDS_SPEC"; fi
 declare -A SALT
 for line in "${BIDS[@]}"; do
   read -r n price amount deposit <<<"$line"
@@ -137,7 +145,7 @@ log "waiting for the commit phase to end"
 wait_until "$COMMIT_END"
 for line in "${BIDS[@]}"; do
   read -r n price amount deposit <<<"$line"
-  [ "$n" = bidder3 ] && continue
+  [ "$n" = "$NOSHOW" ] && continue
   log "$n: Reveal($price, $amount)"
   call "$n" "Reveal $n" "$SEALED" Reveal "" -- "$ID" "$price" "$amount" "${SALT[$n]}"
 done
@@ -146,7 +154,7 @@ render "auction/$ID" 05-auction-reveal.md
 log "waiting for the reveal window to close"
 wait_until "$REVEAL_END"
 render "auction/$ID" 06-auction-closed.md
-log "bidder3 (anyone, even the no-show): Settle"
+log "bidder3 (anyone can): Settle"
 call bidder3 "Settle" "$SEALED" Settle "" -- "$ID"
 render "auction/$ID" 07-auction-settled.md
 
@@ -162,4 +170,6 @@ for w in seller "${BIDDERS[@]}"; do
   echo "$w: $(gnokey query bank/balances/${ADDR[$w]} -remote "$REMOTE" | sed -n 's/^data: //p') / TAVERN $(qeval "$TAVERN.BalanceOf(\"${ADDR[$w]}\")")"
 done | tee "$OUT/balances.txt"
 echo "sealed escrow TAVERN: $(qeval "$TAVERN.BalanceOf(\"$SEALED_ADDR\")")" | tee -a "$OUT/balances.txt"
+log "independent check (scripts/verify.py)"
+python3 -I "$ROOT/scripts/verify.py" --rpc "${VERIFY_RPC:-https://rpc.onyx.testnets.gno.land}" --realm "$SEALED" --id "$ID" | tee "$OUT/verify.txt" || true
 log "DONE"

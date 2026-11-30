@@ -1,4 +1,4 @@
-import { CHAIN_ID, CHAIN_NAME, GAS_FEE, GAS_WANTED, REALM_PATH, RPC_URL } from "../config";
+import { CHAIN_ID, CHAIN_NAME, GAS_FEE, GAS_WANTED, RPC_URL } from "../config";
 
 // Thin wrapper over the injected Adena wallet (window.adena).
 // API: https://docs.adena.app/integrations (AddEstablish, GetAccount,
@@ -79,27 +79,37 @@ export function onAccountChange(cb: (address: string) => void) {
   window.adena?.On("changedAccount", cb);
 }
 
-// Calls a SEALED function from the connected account, optionally sending ugnot.
-export async function callSealed(caller: string, func: string, args: string[], sendUgnot = 0n): Promise<string> {
+export interface Call {
+  pkgPath: string;
+  func: string;
+  args: string[];
+  send?: bigint; // ugnot attached to this message
+}
+
+// Signs and broadcasts one transaction holding one or more realm calls
+// (several calls = one Adena popup, all-or-nothing). Returns the tx hash.
+export async function sendCalls(caller: string, calls: Call[]): Promise<string> {
   const r = await api().DoContract({
-    messages: [
-      {
-        type: "/vm.m_call",
-        value: {
-          caller,
-          send: sendUgnot > 0n ? `${sendUgnot}ugnot` : "",
-          pkg_path: REALM_PATH,
-          func,
-          args,
-        },
+    messages: calls.map((c) => ({
+      type: "/vm.m_call",
+      value: {
+        caller,
+        send: c.send && c.send > 0n ? `${c.send}ugnot` : "",
+        pkg_path: c.pkgPath,
+        func: c.func,
+        args: c.args,
       },
-    ],
-    gasFee: GAS_FEE,
-    gasWanted: GAS_WANTED,
+    })),
+    gasFee: GAS_FEE * calls.length,
+    gasWanted: GAS_WANTED * calls.length,
     memo: "SEALED",
     // Pin the tx to Onyx whatever network the wallet has selected.
     networkInfo: { chainId: CHAIN_ID, rpcUrl: RPC_URL },
   });
-  const data = ok(r, `${func} transaction`);
+  const data = ok(r, `${calls.map((c) => c.func).join(" + ")} transaction`);
   return data?.hash ?? "";
+}
+
+export function sendCall(caller: string, pkgPath: string, func: string, args: string[], send = 0n): Promise<string> {
+  return sendCalls(caller, [{ pkgPath, func, args, send }]);
 }

@@ -13,8 +13,9 @@ SEALED runs a token launch as a **sealed-bid, uniform-price auction** on
    `price × amount`.
 3. **Settle.** Anyone can trigger it. Bids fill from the highest price down
    until supply runs out. **Every winner pays the same clearing price**, the
-   lowest filled bid. Ties at that price split pro-rata. Being first means
-   nothing.
+   lowest filled bid. Ties at that price split pro-rata, and the units lost
+   to rounding go to the largest remainders, tie-broken by a hash of every
+   revealed salt. Being first means nothing.
 
 Then everyone pulls their own funds with `Claim`: winners get tokens plus
 their change, losers get a refund, and the seller gets the sale proceeds plus
@@ -58,23 +59,27 @@ of sales. Every phase's page output is in [`docs/LOCAL-DEMO.md`](docs/LOCAL-DEMO
   separate reveal step is needed.
 - **The token's own realm controls its ledger.** A malicious token could
   burn escrowed tokens. SEALED is only as trustworthy as the token being sold.
-- **Pro-rata rounding dust** (under 1 token per tied bidder) returns to the
-  seller as unsold. Forfeit rounding dust is burned.
+- **Forfeit rounding dust** (under 1 ugnot per winner) is burned. (In v1,
+  pro-rata rounding dust also went back to the seller unsold; v2 sells it.)
 - **Up to 200 bids per auction**, so `Settle` always fits in a block.
 
 ## Layout
 
 ```
-realms/sealed/    gno.land/r/<ns>/sealed/v1: the auction realm
+realms/sealed/v2/  gno.land/r/<ns>/sealed/v2: the current auction realm (live)
   sealed.gno        types, CreateAuction / Commit / Reveal / Settle / Claim
-  settle.gno        clearing price, pro-rata split, forfeit shares
+  settle.gno        clearing price, largest-remainder tie split, forfeit shares
+  read.gno          JSON read functions for frontends and verifiers
   render.gno        gnoweb pages (home + auction page)
-  sealed_test.gno   21 tests
+  sealed_test.gno   29 tests
+realms/sealed/v1/ gno.land/r/<ns>/sealed/v1: the first deployed version, kept
+                  byte-for-byte as deployed (21 tests); holds live auction #1
 realms/tavern/    gno.land/r/<ns>/tavern/v1: demo GRC20 (TAVERN) with a faucet
 scripts/
   setup-gno.sh      install gno/gnokey/gnodev at Onyx's version
   demo-local.sh     full lifecycle on gnodev with 6 throwaway accounts
-  deploy-onyx.sh    deploy tavern + sealed to onyx-1 (source files only)
+  deploy-onyx.sh    deploy package folders to onyx-1 (source files only)
+  verify.py         re-check a settled auction from chain state: MATCH / MISMATCH
   commitment.sh     make a commitment hash locally
   set-namespace.sh  switch the namespace (Onyx needs your g1 address)
   rpc-relay.py      only for sandboxes where gnokey can't use the HTTPS proxy
@@ -86,8 +91,9 @@ docs/
   DEPLOYMENTS.md    Onyx package paths, tx hashes, status
 ```
 
-Paths are versioned (`.../sealed/v1`), so a fix ships as `v2` next to it
-instead of replacing deployed code. `<ns>` is currently
+Paths are versioned, so fixes ship as a new version next to the old one
+instead of replacing deployed code. v2 is the one to use; what changed from
+v1 is in [`docs/DEPLOYMENTS.md`](docs/DEPLOYMENTS.md). `<ns>` is currently
 `g15xk7p2u3q6epjq5kfyew2lku5epakfnat7fj40`, the testnet deployer address.
 
 ## API
@@ -100,6 +106,12 @@ instead of replacing deployed code. `<ns>` is currently
 | `Settle(id)` | anyone | After the reveal window closes. Moves no funds. |
 | `Claim(id)` | bidder / seller | Pulls what you're owed. Settles first if needed. |
 | `MakeCommitment(bidder, price, amount, salt)` | read-only | Same hash as `scripts/commitment.sh`. |
+| `AuctionCount()`, `GetAuction(id)`, `GetAuctions(offset, limit)` | read-only (v2) | Auctions as JSON, newest first. |
+| `GetBid(id, addr)`, `GetBids(id, offset, limit)` | read-only (v2) | A bid with its outcome (filled, cost, refund, forfeit share, status) as JSON. Salts appear once revealed. |
+
+In the JSON, ids, counts and Unix times are numbers, and token or ugnot
+amounts are strings of plain digits (int64 doesn't fit a JavaScript number).
+Each phase lasts 60 s to 30 days.
 
 Units: `price` and `reservePrice` are **ugnot per token unit**
 (1 GNOT = 1,000,000 ugnot). `supply` and `amount` are token units.
@@ -108,7 +120,9 @@ Units: `price` and `reservePrice` are **ugnot per token unit**
 
 ```sh
 scripts/setup-gno.sh            # once: tools at Onyx's version + offline package cache
-gno test ./realms/...           # 21 tests
+gno test ./realms/...           # 50 tests (v1: 21, v2: 29)
+python3 scripts/verify_test.py  # verifier self-tests
+scripts/verify.py --realm gno.land/r/<ns>/sealed/v1 --id 1   # MATCH / MISMATCH
 scripts/demo-local.sh           # full lifecycle on gnodev, pages saved to demo-out/
 scripts/demo-onyx.sh            # one real auction on onyx-1 (3 fresh bidder keys)
 cd web && npm install && npm run dev   # bidder page against Onyx
@@ -119,7 +133,7 @@ Make a bid by hand against a running `gnodev`:
 
 ```sh
 scripts/commitment.sh g1YOURADDR 200000 10          # prints salt + commitment
-gnokey maketx call -pkgpath gno.land/r/<ns>/sealed/v1 -func Commit \
+gnokey maketx call -pkgpath gno.land/r/<ns>/sealed/v2 -func Commit \
   -args 1 -args <commitment> -send 2000000ugnot \
   -gas-fee 1000000ugnot -gas-wanted 50000000 -broadcast -chainid dev -remote 127.0.0.1:26657 KEY
 ```
@@ -133,6 +147,7 @@ gnokey maketx call -pkgpath gno.land/r/<ns>/sealed/v1 -func Commit \
   [tavern/v1](https://onyx.testnets.gno.land/r/g15xk7p2u3q6epjq5kfyew2lku5epakfnat7fj40/tavern/v1)
   (tx hashes in [`docs/DEPLOYMENTS.md`](docs/DEPLOYMENTS.md))
 - [x] Day 3: live auction on onyx-1 ([`docs/LIVE-DEMO.md`](docs/LIVE-DEMO.md)), bidder web page (not deployed)
+- [x] Day 4: **sealed/v2 live on onyx-1** (JSON reads, fair tie splits), verifier, seller launch page, phone layout, Vercel config
 - [ ] Deploy the web page, demo video, submission (target Dec 16)
 
 Keys in this repo: none. `.gitignore` blocks key files. The deployer is a

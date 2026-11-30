@@ -1,4 +1,4 @@
-import { CHAIN_ID, REALM_PATH } from "../config";
+import { CHAIN_ID } from "../config";
 
 // A sealed bid's secret half. Without the salt the bid can never be
 // revealed, and the bidder loses 10% of the deposit. So we keep it in
@@ -19,19 +19,19 @@ export interface SavedBid {
   createdAt: string; // ISO time
 }
 
-const key = (auctionId: number, bidder: string) => `sealed:bid:${CHAIN_ID}:${REALM_PATH}:${auctionId}:${bidder}`;
+const key = (realm: string, auctionId: number, bidder: string) => `sealed:bid:${CHAIN_ID}:${realm}:${auctionId}:${bidder}`;
 
 export function saveBid(b: SavedBid) {
   try {
-    localStorage.setItem(key(b.auctionId, b.bidder), JSON.stringify(b));
+    localStorage.setItem(key(b.realm, b.auctionId, b.bidder), JSON.stringify(b));
   } catch {
     // Private mode etc.: the downloaded backup is then the only copy.
   }
 }
 
-export function loadBid(auctionId: number, bidder: string): SavedBid | null {
+export function loadBid(realm: string, auctionId: number, bidder: string): SavedBid | null {
   try {
-    const raw = localStorage.getItem(key(auctionId, bidder));
+    const raw = localStorage.getItem(key(realm, auctionId, bidder));
     return raw ? parseBackup(raw) : null;
   } catch {
     return null;
@@ -49,7 +49,8 @@ export function parseBackup(text: string): SavedBid {
 }
 
 export function backupFileName(b: SavedBid): string {
-  return `sealed-bid-auction${b.auctionId}-${b.bidder.slice(0, 10)}.json`;
+  const v = b.realm.match(/\/(v\d+)$/)?.[1] ?? "v";
+  return `sealed-bid-${v}-auction${b.auctionId}-${b.bidder.slice(0, 10)}.json`;
 }
 
 export function downloadBackup(b: SavedBid) {

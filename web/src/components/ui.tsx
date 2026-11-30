@@ -1,3 +1,4 @@
+import { navigate } from "../hooks";
 import type { ReactNode } from "react";
 import type { Phase } from "../lib/sealed";
 
@@ -40,4 +41,21 @@ export function Notice({ tone = "info", children }: { tone?: "info" | "warn" | "
 
 export function Mono({ children }: { children: ReactNode }) {
   return <span className="break-all font-mono text-xs text-ink-300">{children}</span>;
+}
+
+// Internal link that uses the path router (no full reload).
+export function Link({ to, className, children }: { to: string; className?: string; children: ReactNode }) {
+  return (
+    <a
+      href={to}
+      className={className}
+      onClick={(e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+        e.preventDefault();
+        navigate(to);
+      }}
+    >
+      {children}
+    </a>
+  );
 }

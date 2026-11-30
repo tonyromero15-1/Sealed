@@ -1,68 +1,89 @@
-# SEALED web (bidder page)
+# SEALED web
 
-Vite + React + TypeScript + Tailwind. Reads the SEALED realm straight from
-the Onyx RPC and sends transactions through the
-[Adena](https://docs.adena.app) wallet. Not deployed yet.
+Vite + React + TypeScript + Tailwind. Reads SEALED straight from the Onyx RPC
+and sends transactions through the [Adena](https://docs.adena.app) wallet.
+No backend and no secrets.
 
 ```sh
 cd web
 npm install
 npm run dev        # http://localhost:5173
-npm test           # vitest: commitment matches the realm, money formatting
+npm test           # vitest: commitment matches the realm, parsing, money formatting
 npm run build      # static site in dist/
 ```
 
-Config (optional `.env.local`):
+## Deploy (Vercel)
+
+Import the GitHub repo in Vercel and set **Root Directory = `web`**. Vercel
+detects Vite. `vercel.json` rewrites every path to `index.html`, so deep
+links like `/auction/v2/1` and `/launch` load directly. No environment
+variables are needed: the defaults point at onyx-1.
+
+## Configuration (all optional, all public)
+
+Set in Vercel's project settings or a local `.env.local` (see `.env.example`).
+Everything is compiled into the page, so never put a secret here.
 
 | Var | Default |
 |---|---|
 | `VITE_RPC_URL` | `https://rpc.onyx.testnets.gno.land:443` |
 | `VITE_CHAIN_ID` | `onyx-1` |
-| `VITE_REALM_PATH` | `gno.land/r/g15xk7p2u3q6epjq5kfyew2lku5epakfnat7fj40/sealed/v1` |
+| `VITE_REALM_V2` | `gno.land/r/g15xk7p2u3q6epjq5kfyew2lku5epakfnat7fj40/sealed/v2` |
+| `VITE_REALM_V1` | `gno.land/r/g15xk7p2u3q6epjq5kfyew2lku5epakfnat7fj40/sealed/v1` |
+| `VITE_TAVERN_REALM` | `gno.land/r/g15xk7p2u3q6epjq5kfyew2lku5epakfnat7fj40/tavern/v1` |
 | `VITE_GNOWEB_URL` | `https://onyx.testnets.gno.land` |
+| `VITE_FAUCET_URL` | `https://faucet.gno.land` |
 
-## What it does
+## Pages
 
-- **Wallet:** `window.adena`. It connects (`AddEstablish`), adds or switches
-  Adena to Onyx (`AddNetwork` / `SwitchNetwork`), and sends calls with
-  `DoContract` pinned to onyx-1 via `networkInfo`.
-- **Auction list and page:** phase, a live countdown (computed client-side
-  from the on-chain end times), the sealed bid count (contents hidden), your
-  own bid's status, and a results table after settlement.
-- **Seal my bid:** price and amount, plus an optional "hide my size" extra
-  deposit.
-  1. The page makes a random 16-byte salt.
-  2. It computes `sha256(address|price|amount|salt)` exactly like the realm.
-  3. It saves `{auction, price, amount, salt, …}` to localStorage **and**
-     downloads a backup JSON file.
-  4. The send button stays locked until the user confirms they saved the
-     backup, then the page calls `Commit` with the deposit.
-- **Reveal my bid:** uses the saved bid, or an uploaded backup file. It checks
-  locally that the backup re-hashes to your on-chain commitment before
-  sending `Reveal`.
-- **Settle** (anyone, once the reveal window closes) and **Claim** (shows
-  tokens, refund and forfeit share first).
+- **`/` Home:** what SEALED is, a 3-step "How it works" for people who have
+  never seen a sealed-bid auction, and every auction from v2 and v1, newest
+  first. v1 auction #1 stays visible as the first live auction.
+- **`/auction/<v1|v2>/<id>` Auction:** phase, live countdown, sealed-bid count
+  (contents hidden), your own bid, and the actions for the current phase:
+  - **Seal my bid:** price and amount, plus an optional "hide my size"
+    extra deposit. The page makes a random salt and computes
+    `sha256(address|price|amount|salt)` exactly like the realm. It saves the
+    bid in the browser **and** downloads a backup file, and sending stays
+    locked until you confirm you kept the backup.
+  - **Reveal my bid:** uses the saved bid or an uploaded backup, checked
+    locally against your on-chain commitment first.
+  - **Settle** (anyone) and **Claim** (shows tokens, refund and forfeit
+    share).
+  - A results table after settlement.
+- **`/launch` Launch (sellers):** token, supply, reserve, bidding and reveal
+  windows. One Adena transaction approves SEALED for the supply (if
+  needed) and calls `CreateAuction` on v2. The TAVERN demo token has a
+  "Get 10,000 test TAVERN" button.
 
-`src/lib/commitment.test.ts` proves the page hashes exactly like the realm,
-using vectors the realm itself produced on onyx-1. The Gno side asserts the
-same vector in `TestCommitmentMatchesWebVector`.
+**Which tokens can be launched.** Any GRC20 that is:
+1. registered in `r/nt/grc20reg`. SEALED finds tokens by their registry key
+   (`<realm path>.<SYMBOL>`) and pulls the supply with the registry's
+   `TransferFrom`;
+2. in a realm that exposes the standard `Approve(spender, amount)`. A
+   wallet can't approve through the registry (its write functions only
+   accept calls from realms), so the page calls the token realm's own
+   `Approve`. TAVERN and `wugnot` (`gno.land/r/gnoland/wugnot.wugnot`) both
+   qualify.
 
-## What the realm is missing (batch into v2)
+Amounts are in the token's base units, so for a token with decimals the
+page says so.
 
-v1 has no exported "read auction as data" function, so the page reads
-through `vm/qeval` using the realm's **unexported** names. This works on the
-deployed v1 (qeval runs read-only in the package scope), but it ties the page
-to private details. For v2:
+**First-time help.** Without Adena, a banner links to the install page (you
+can still browse). With Adena but under 1 GNOT, a banner links to the
+faucet with your address and "pick Onyx". The layout is tested at phone
+width (390 px) with no sideways scrolling.
 
-1. `AuctionCount() int` and an exported `GetAuction(id)`, ideally one call
-   returning JSON. Today: `auctions.Size()` and a composite of
-   `mustGetAuction(id).<fields>`.
-2. `GetBid(id, addr)` returning the bid plus its outcome (filled, cost,
-   refund, forfeit share, status, claimed). Today: `getBid` / `outcomeOf`.
-3. `BidderAt(id, i)` or a paged bidder list for the results table. Today:
-   `bids.GetByIndex(i)`.
-4. Plain numbers from read functions. The only string helpers reachable from
-   qeval are the page formatters (`formatInt` adds commas, `check` returns
-   ✓ or —), because `strconv` isn't in qeval's scope.
+## How the page reads the chain
 
-None of these block the page today.
+- **v2:** exported JSON reads: `GetAuctions(offset, limit)`, `GetAuction(id)`,
+  `GetBid(id, addr)`, `GetBids(id, offset, limit)`. Amounts come as plain
+  digit strings and are parsed to `BigInt`.
+- **v1:** no exported reads, so the page reads v1 through `vm/qeval` with
+  the realm's internal names, read-only. This only matters for the archived
+  v1 auction.
+- **Tokens:** `r/nt/grc20reg` `Get(key)` for symbol, decimals, balance and
+  allowance. GNOT balance comes from the `bank/balances` query.
+
+The v2 read functions resolved everything that was on the "missing" list
+(count, auction, bid with outcome, paged bidders, plain numbers).

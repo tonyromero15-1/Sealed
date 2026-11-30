@@ -1,22 +1,22 @@
-import { REALM_PATH } from "../config";
+import { REALMS, type RealmInfo } from "../config";
 import { parseFirstString, parseScalar, parseString, qeval } from "./rpc";
 
-// Reads SEALED v1 state through vm/qeval.
+// Reads SEALED auctions from the chain.
 //
-// v1 has no exported "get auction as data" function, so these queries call
-// the realm's own internals (mustGetAuction, getBid, outcomeOf, formatInt,
-// check, tokenSymbol). qeval is read-only and runs in the realm's package
-// scope, so this works on the deployed v1 without a redeploy. v2 should add
-// exported getters (see web/README.md) so the page stops depending on
-// private names.
+// v2 exports JSON read functions (GetAuctions, GetAuction, GetBid, GetBids).
+// v1 exports none, so v1 is read through vm/qeval with the realm's internal
+// names (read-only). Both end up in the same shapes below.
 
 export type Phase = "Commit" | "Reveal" | "Ready to settle" | "Settled";
 
 export interface Auction {
+  realm: RealmInfo;
   id: number;
+  address: string; // the realm address sellers approve ("" if unknown)
   seller: string;
   token: string;
   symbol: string;
+  decimals: number;
   supply: bigint;
   reservePrice: bigint; // ugnot per token unit
   commitEnd: number; // unix seconds
@@ -41,7 +41,6 @@ export interface Bid {
   price: bigint;
   amount: bigint;
   claimed: boolean;
-  // outcome (meaningful once settled)
   filled: bigint;
   cost: bigint;
   refund: bigint;
@@ -49,127 +48,171 @@ export interface Bid {
   status: string;
 }
 
-const ADDR_RE = /^g1[02-9ac-hj-np-z]{38}$/;
+export const auctionKey = (a: { realm: RealmInfo; id: number }) => `${a.realm.version}-${a.id}`;
 
+const ADDR_RE = /^g1[02-9ac-hj-np-z]{38}$/;
 function assertId(id: number) {
   if (!Number.isInteger(id) || id < 1) throw new Error("bad auction id");
 }
-
 function assertAddr(addr: string) {
   if (!ADDR_RE.test(addr)) throw new Error("bad address");
 }
 
-// formatInt adds thousands separators; strip them.
+// ---------------------------------------------------------------------------
+// v2: exported JSON reads
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+function fromV2(realm: RealmInfo, j: any): Auction {
+  return {
+    realm,
+    id: j.id,
+    address: j.address,
+    seller: j.seller,
+    token: j.token,
+    symbol: j.symbol,
+    decimals: j.decimals,
+    supply: BigInt(j.supply),
+    reservePrice: BigInt(j.reservePrice),
+    commitEnd: j.commitEnd,
+    revealEnd: j.revealEnd,
+    createdAt: j.createdAt,
+    sealedBids: j.sealedBids,
+    revealed: j.revealedBids,
+    settled: j.settled,
+    clearingPrice: BigInt(j.clearingPrice),
+    sold: BigInt(j.sold),
+    raised: BigInt(j.raised),
+    forfeits: BigInt(j.forfeits),
+    burned: BigInt(j.burned),
+    sellerClaimed: j.sellerClaimed,
+  };
+}
+
+function bidFromV2(j: any): Bid {
+  return {
+    bidder: j.bidder,
+    commitment: j.commitment,
+    deposit: BigInt(j.deposit),
+    revealed: j.revealed,
+    price: BigInt(j.price),
+    amount: BigInt(j.amount),
+    claimed: j.claimed,
+    filled: BigInt(j.filled),
+    cost: BigInt(j.cost),
+    refund: BigInt(j.refund),
+    forfeitShare: BigInt(j.forfeitShare),
+    status: j.status,
+  };
+}
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
+const v2json = async (realm: RealmInfo, expr: string) => JSON.parse(parseString(await qeval(realm.path, expr)));
+
+// ---------------------------------------------------------------------------
+// v1: internals through qeval (formatInt adds commas, check returns ✓ or —)
+
 const num = (s: string) => BigInt(s.replace(/,/g, ""));
 const flag = (s: string) => s === "✓";
-
-// Joins expressions that each return a string into one query, "|"-separated
-// (no field can contain "|": addresses, hex, numbers, token keys, statuses).
-async function evalFields(exprs: string[]): Promise<string[]> {
-  const lit = await qeval(REALM_PATH, exprs.join(' + "|" + '));
-  return parseString(lit).split("|");
+async function evalFields(realm: RealmInfo, exprs: string[]): Promise<string[]> {
+  return parseString(await qeval(realm.path, exprs.join(' + "|" + '))).split("|");
 }
 
-export async function auctionCount(): Promise<number> {
-  return Number(parseScalar(await qeval(REALM_PATH, "auctions.Size()")));
-}
-
-export async function getAuction(id: number): Promise<Auction> {
-  assertId(id);
+async function getAuctionV1(realm: RealmInfo, id: number): Promise<Auction> {
   const a = `mustGetAuction(${id})`;
-  const f = await evalFields([
-    `${a}.Seller.String()`,
-    `${a}.Token`,
-    `tokenSymbol(${a}.Token)`,
-    `formatInt(${a}.Supply)`,
-    `formatInt(${a}.ReservePrice)`,
-    `formatInt(${a}.CommitEnd)`,
-    `formatInt(${a}.RevealEnd)`,
-    `formatInt(${a}.CreatedAt)`,
-    `formatInt(int64(${a}.bids.Size()))`,
-    `formatInt(int64(${a}.numRevealed))`,
-    `check(${a}.settled)`,
-    `formatInt(${a}.clearingPrice)`,
-    `formatInt(${a}.sold)`,
-    `formatInt(${a}.raised)`,
-    `formatInt(${a}.forfeits)`,
-    `formatInt(${a}.burned)`,
-    `check(${a}.sellerClaimed)`,
+  const f = await evalFields(realm, [
+    `${a}.Seller.String()`, `${a}.Token`, `tokenSymbol(${a}.Token)`, `formatInt(${a}.Supply)`,
+    `formatInt(${a}.ReservePrice)`, `formatInt(${a}.CommitEnd)`, `formatInt(${a}.RevealEnd)`,
+    `formatInt(${a}.CreatedAt)`, `formatInt(int64(${a}.bids.Size()))`, `formatInt(int64(${a}.numRevealed))`,
+    `check(${a}.settled)`, `formatInt(${a}.clearingPrice)`, `formatInt(${a}.sold)`, `formatInt(${a}.raised)`,
+    `formatInt(${a}.forfeits)`, `formatInt(${a}.burned)`, `check(${a}.sellerClaimed)`, `realmAddr.String()`,
   ]);
   return {
-    id,
-    seller: f[0],
-    token: f[1],
-    symbol: f[2],
-    supply: num(f[3]),
-    reservePrice: num(f[4]),
-    commitEnd: Number(num(f[5])),
-    revealEnd: Number(num(f[6])),
-    createdAt: Number(num(f[7])),
-    sealedBids: Number(num(f[8])),
-    revealed: Number(num(f[9])),
-    settled: flag(f[10]),
-    clearingPrice: num(f[11]),
-    sold: num(f[12]),
-    raised: num(f[13]),
-    forfeits: num(f[14]),
-    burned: num(f[15]),
-    sellerClaimed: flag(f[16]),
+    realm, id, seller: f[0], token: f[1], symbol: f[2], decimals: 0, supply: num(f[3]),
+    reservePrice: num(f[4]), commitEnd: Number(num(f[5])), revealEnd: Number(num(f[6])),
+    createdAt: Number(num(f[7])), sealedBids: Number(num(f[8])), revealed: Number(num(f[9])),
+    settled: flag(f[10]), clearingPrice: num(f[11]), sold: num(f[12]), raised: num(f[13]),
+    forfeits: num(f[14]), burned: num(f[15]), sellerClaimed: flag(f[16]), address: f[17],
   };
 }
 
-export async function listAuctions(): Promise<Auction[]> {
-  const n = await auctionCount();
-  const ids = Array.from({ length: n }, (_, i) => n - i); // newest first
-  return Promise.all(ids.map(getAuction));
+async function getBidV1(realm: RealmInfo, id: number, bidder: string): Promise<Bid | null> {
+  const b = `mustGetAuction(${id}).getBid("${bidder}")`;
+  if (parseScalar(await qeval(realm.path, `${b} != nil`)) !== "true") return null;
+  const o = `mustGetAuction(${id}).outcomeOf(${b})`;
+  const f = await evalFields(realm, [
+    `${b}.Commitment`, `formatInt(${b}.Deposit)`, `check(${b}.Revealed)`, `formatInt(${b}.Price)`,
+    `formatInt(${b}.Amount)`, `check(${b}.Claimed)`, `formatInt(${o}.Filled)`, `formatInt(${o}.Cost)`,
+    `formatInt(${o}.Refund)`, `formatInt(${o}.ForfeitShare)`, `${o}.Status`,
+  ]);
+  return {
+    bidder, commitment: f[0], deposit: num(f[1]), revealed: flag(f[2]), price: num(f[3]), amount: num(f[4]),
+    claimed: flag(f[5]), filled: num(f[6]), cost: num(f[7]), refund: num(f[8]), forfeitShare: num(f[9]), status: f[10],
+  };
 }
 
-export async function getBid(id: number, bidder: string): Promise<Bid | null> {
+// ---------------------------------------------------------------------------
+// Public API (both versions)
+
+export async function getAuction(realm: RealmInfo, id: number): Promise<Auction> {
+  assertId(id);
+  return realm.version === "v2" ? fromV2(realm, await v2json(realm, `GetAuction(${id})`)) : getAuctionV1(realm, id);
+}
+
+export async function getBid(realm: RealmInfo, id: number, bidder: string): Promise<Bid | null> {
   assertId(id);
   assertAddr(bidder);
-  const b = `mustGetAuction(${id}).getBid("${bidder}")`;
-  const exists = parseScalar(await qeval(REALM_PATH, `${b} != nil`));
-  if (exists !== "true") return null;
-  const o = `mustGetAuction(${id}).outcomeOf(${b})`;
-  const f = await evalFields([
-    `${b}.Commitment`,
-    `formatInt(${b}.Deposit)`,
-    `check(${b}.Revealed)`,
-    `formatInt(${b}.Price)`,
-    `formatInt(${b}.Amount)`,
-    `check(${b}.Claimed)`,
-    `formatInt(${o}.Filled)`,
-    `formatInt(${o}.Cost)`,
-    `formatInt(${o}.Refund)`,
-    `formatInt(${o}.ForfeitShare)`,
-    `${o}.Status`,
-  ]);
-  return {
-    bidder,
-    commitment: f[0],
-    deposit: num(f[1]),
-    revealed: flag(f[2]),
-    price: num(f[3]),
-    amount: num(f[4]),
-    claimed: flag(f[5]),
-    filled: num(f[6]),
-    cost: num(f[7]),
-    refund: num(f[8]),
-    forfeitShare: num(f[9]),
-    status: f[10],
-  };
+  if (realm.version === "v1") return getBidV1(realm, id, bidder);
+  const j = await v2json(realm, `GetBid(${id}, "${bidder}")`);
+  return j.exists ? bidFromV2(j) : null;
 }
 
-export async function listBids(id: number, count: number): Promise<Bid[]> {
+export async function listBids(realm: RealmInfo, id: number, count: number): Promise<Bid[]> {
   assertId(id);
+  if (realm.version === "v2") {
+    const out: Bid[] = [];
+    for (let offset = 0; offset < count; offset += 50) {
+      const page = await v2json(realm, `GetBids(${id}, ${offset}, 50)`);
+      out.push(...page.bids.map(bidFromV2));
+      if (page.bids.length === 0) break;
+    }
+    return out;
+  }
   const keys = await Promise.all(
     Array.from({ length: count }, (_, i) =>
-      // GetByIndex returns (key, value); the key is the bidder address.
-      qeval(REALM_PATH, `mustGetAuction(${id}).bids.GetByIndex(${i})`).then(parseFirstString),
+      // avl GetByIndex returns (key, value); the key is the bidder address.
+      qeval(realm.path, `mustGetAuction(${id}).bids.GetByIndex(${i})`).then(parseFirstString),
     ),
   );
-  const bids = await Promise.all(keys.map((k) => getBid(id, k)));
+  const bids = await Promise.all(keys.map((k) => getBidV1(realm, id, k)));
   return bids.filter((b): b is Bid => b !== null);
+}
+
+async function listRealm(realm: RealmInfo): Promise<Auction[]> {
+  if (realm.version === "v2") {
+    const page = await v2json(realm, "GetAuctions(0, 50)");
+    return page.auctions.map((j: unknown) => fromV2(realm, j));
+  }
+  const n = Number(parseScalar(await qeval(realm.path, "auctions.Size()")));
+  return Promise.all(Array.from({ length: n }, (_, i) => getAuctionV1(realm, n - i)));
+}
+
+// Every auction from every realm, newest first. A realm that can't be read
+// (for example a version not yet enabled on chain) is skipped, not fatal.
+export async function listAuctions(): Promise<{ auctions: Auction[]; unavailable: RealmInfo[] }> {
+  const results = await Promise.allSettled(REALMS.map(listRealm));
+  const auctions: Auction[] = [];
+  const unavailable: RealmInfo[] = [];
+  results.forEach((r, i) => (r.status === "fulfilled" ? auctions.push(...r.value) : unavailable.push(REALMS[i])));
+  auctions.sort((x, y) => y.createdAt - x.createdAt);
+  return { auctions, unavailable };
+}
+
+// The realm's own address (sellers approve it before CreateAuction).
+export async function realmAddress(realm: RealmInfo): Promise<string> {
+  const lit = await qeval(realm.path, "Address()");
+  const m = lit.match(/"(g1[0-9a-z]+)"/);
+  if (!m) throw new Error("could not read the realm address");
+  return m[1];
 }
 
 // The phase the realm will apply to a transaction landing at `now`.

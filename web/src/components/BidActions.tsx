@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import { MIN_DEPOSIT, FORFEIT_PERCENT, CHAIN_ID, REALM_PATH } from "../config";
-import { callSealed } from "../lib/adena";
+import { MIN_DEPOSIT, FORFEIT_PERCENT, CHAIN_ID } from "../config";
+import { sendCall } from "../lib/adena";
 import { makeCommitment, randomSalt } from "../lib/commitment";
 import { formatGNOT, formatInt, parseGNOT, parseUnits } from "../lib/format";
 import type { Auction, Bid, Phase } from "../lib/sealed";
@@ -109,7 +109,7 @@ function SealForm({ auction, address, onDone }: Props & { address: string }) {
       app: "SEALED",
       version: 1,
       chainId: CHAIN_ID,
-      realm: REALM_PATH,
+      realm: auction.realm.path,
       auctionId: auction.id,
       bidder: address,
       price: calc.pr.toString(),
@@ -128,7 +128,7 @@ function SealForm({ auction, address, onDone }: Props & { address: string }) {
 
   const send = () =>
     pending &&
-    run("Sealed bid", () => callSealed(address, "Commit", [String(auction.id), pending.commitment], BigInt(pending.deposit)));
+    run("Sealed bid", () => sendCall(address, auction.realm.path, "Commit", [String(auction.id), pending.commitment], BigInt(pending.deposit)));
 
   return (
     <div className="card p-5">
@@ -228,7 +228,7 @@ function RevealPanel({ auction, address, myBid, onDone }: Props & { address: str
     );
   }
 
-  const saved = fromFile ?? loadBid(auction.id, address);
+  const saved = fromFile ?? loadBid(auction.realm.path, auction.id, address);
   const reveal = async () => {
     if (!saved) return;
     // Check locally first: a wrong salt would only waste a transaction.
@@ -238,7 +238,7 @@ function RevealPanel({ auction, address, myBid, onDone }: Props & { address: str
       return;
     }
     setCheck(null);
-    run("Reveal", () => callSealed(address, "Reveal", [String(auction.id), saved.price, saved.amount, saved.salt]));
+    run("Reveal", () => sendCall(address, auction.realm.path, "Reveal", [String(auction.id), saved.price, saved.amount, saved.salt]));
   };
 
   return (
@@ -269,7 +269,7 @@ function RevealPanel({ auction, address, myBid, onDone }: Props & { address: str
             if (!f) return;
             try {
               const b = parseBackup(await f.text());
-              if (b.auctionId !== auction.id || b.bidder !== address) throw new Error("this backup is for another auction or account");
+              if (b.auctionId !== auction.id || b.bidder !== address || b.realm !== auction.realm.path) throw new Error("this backup is for another auction, version or account");
               setFromFile(b);
               setFileErr(null);
             } catch (x) {
@@ -297,7 +297,7 @@ function SettlePanel({ auction, address, onDone }: Props & { address: string }) 
     <div className="card p-5">
       <h3 className="text-base font-semibold">Reveal window closed</h3>
       <p className="mt-1 text-sm text-ink-300">Anyone can settle. Settling moves no funds; it fixes the clearing price and every allocation.</p>
-      <button className="btn-primary mt-4" disabled={busy} onClick={() => run("Settle", () => callSealed(address, "Settle", [String(auction.id)]))}>
+      <button className="btn-primary mt-4" disabled={busy} onClick={() => run("Settle", () => sendCall(address, auction.realm.path, "Settle", [String(auction.id)]))}>
         {busy ? "Waiting for Adena…" : "Settle auction"}
       </button>
       {err && <div className="mt-3"><Notice tone="error">{err}</Notice></div>}
@@ -335,7 +335,7 @@ function ClaimPanel({ auction, address, myBid, onDone }: Props & { address: stri
           </>
         )}
       </div>
-      <button className="btn-primary mt-4" disabled={busy} onClick={() => run("Claim", () => callSealed(address, "Claim", [String(auction.id)]))}>
+      <button className="btn-primary mt-4" disabled={busy} onClick={() => run("Claim", () => sendCall(address, auction.realm.path, "Claim", [String(auction.id)]))}>
         {busy ? "Waiting for Adena…" : "Claim"}
       </button>
       {err && <div className="mt-3"><Notice tone="error">{err}</Notice></div>}

@@ -36,6 +36,15 @@ export async function abciQuery(path: string, data: string): Promise<string> {
   return base?.Data ? b64decode(base.Data) : "";
 }
 
+// GNOT balance in ugnot. The bank query answers with a JSON string like
+// "1500000ugnot" (empty for an account that never received anything).
+export async function bankBalance(addr: string): Promise<bigint> {
+  const raw = await abciQuery(`bank/balances/${addr}`, "");
+  const coins: string = raw ? JSON.parse(raw) : "";
+  const m = coins.match(/(\d+)ugnot/);
+  return m ? BigInt(m[1]) : 0n;
+}
+
 // qeval returns a Gno value literal, e.g. `(42 int64)` or `("abc" string)`.
 export function qeval(pkgPath: string, expr: string): Promise<string> {
   return abciQuery("vm/qeval", `${pkgPath}.${expr}`);

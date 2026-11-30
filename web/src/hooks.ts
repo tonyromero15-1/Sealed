@@ -11,22 +11,38 @@ export function useNow(): number {
   return now;
 }
 
-// Tiny hash router: "#/" (list) and "#/auction/<id>".
-export function useRoute(): { auctionId: number | null; go: (id: number | null) => void } {
-  const parse = () => {
-    const m = window.location.hash.match(/^#\/auction\/(\d+)/);
-    return m ? Number(m[1]) : null;
-  };
-  const [auctionId, setId] = useState(parse);
+// Tiny path router: "/", "/launch", "/auction/<v1|v2>/<id>".
+// Deep links work on a static host through web/vercel.json's rewrite.
+export type Route =
+  | { page: "home" }
+  | { page: "launch" }
+  | { page: "auction"; version: "v1" | "v2"; id: number }
+  | { page: "notfound" };
+
+export function parseRoute(pathname: string): Route {
+  const p = pathname.replace(/\/+$/, "") || "/";
+  if (p === "/") return { page: "home" };
+  if (p === "/launch") return { page: "launch" };
+  const m = p.match(/^\/auction\/(v1|v2)\/(\d+)$/);
+  if (m) return { page: "auction", version: m[1] as "v1" | "v2", id: Number(m[2]) };
+  return { page: "notfound" };
+}
+
+export function navigate(to: string) {
+  if (to === window.location.pathname) return;
+  window.history.pushState({}, "", to);
+  window.dispatchEvent(new PopStateEvent("popstate"));
+  window.scrollTo(0, 0);
+}
+
+export function useRoute(): Route {
+  const [route, setRoute] = useState(() => parseRoute(window.location.pathname));
   useEffect(() => {
-    const on = () => setId(parse());
-    window.addEventListener("hashchange", on);
-    return () => window.removeEventListener("hashchange", on);
+    const on = () => setRoute(parseRoute(window.location.pathname));
+    window.addEventListener("popstate", on);
+    return () => window.removeEventListener("popstate", on);
   }, []);
-  const go = useCallback((id: number | null) => {
-    window.location.hash = id ? `#/auction/${id}` : "#/";
-  }, []);
-  return { auctionId, go };
+  return route;
 }
 
 // Loads data with a refresh function and a polling interval.
