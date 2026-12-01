@@ -1,19 +1,27 @@
 import { navigate } from "../hooks";
 import type { ReactNode } from "react";
 import type { Phase } from "../lib/sealed";
+import { CountdownRing, PhaseIcon } from "./brand";
 
 const PHASE_STYLE: Record<Phase, string> = {
-  Commit: "border-seal/40 bg-seal-dim text-seal",
-  Reveal: "border-sky-400/30 bg-sky-400/10 text-sky-300",
+  Commit: "border-seal/50 bg-seal-dim/80 text-seal",
+  Reveal: "border-sky-300/40 bg-sky-400/10 text-sky-200",
   "Ready to settle": "border-ink-500 bg-ink-800 text-ink-100",
-  Settled: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300",
+  Settled: "border-emerald-300/40 bg-emerald-400/10 text-emerald-200",
 };
-const PHASE_ICON: Record<Phase, string> = { Commit: "🔒", Reveal: "🔓", "Ready to settle": "⏳", Settled: "✅" };
 
-export function PhaseBadge({ phase }: { phase: Phase }) {
+// Phase pill with an icon; while a phase is running, the icon sits in a ring
+// that empties as the phase's time runs out.
+export function PhaseBadge({ phase, fraction }: { phase: Phase; fraction?: number }) {
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${PHASE_STYLE[phase]}`}>
-      <span>{PHASE_ICON[phase]}</span>
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border py-1 pl-1.5 pr-3 text-xs font-semibold ${PHASE_STYLE[phase]}`}>
+      {fraction !== undefined ? (
+        <CountdownRing fraction={fraction} size={20}>
+          <PhaseIcon phase={phase} size={11} />
+        </CountdownRing>
+      ) : (
+        <span className="grid h-5 w-5 place-items-center"><PhaseIcon phase={phase} size={14} /></span>
+      )}
       {phase}
     </span>
   );
@@ -23,7 +31,7 @@ export function Stat({ label, value, hint }: { label: string; value: ReactNode; 
   return (
     <div>
       <div className="label">{label}</div>
-      <div className="text-lg font-semibold">{value}</div>
+      <div className="num text-lg font-semibold text-ink-100">{value}</div>
       {hint && <div className="text-xs text-ink-500">{hint}</div>}
     </div>
   );
@@ -31,12 +39,12 @@ export function Stat({ label, value, hint }: { label: string; value: ReactNode; 
 
 export function Notice({ tone = "info", children }: { tone?: "info" | "warn" | "error" | "ok"; children: ReactNode }) {
   const style = {
-    info: "border-ink-700 bg-ink-800 text-ink-300",
+    info: "border-ink-700 bg-ink-850 text-ink-300",
     warn: "border-seal/50 bg-seal-dim text-seal-soft",
     error: "border-red-500/40 bg-red-500/10 text-red-300",
     ok: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300",
   }[tone];
-  return <div className={`rounded-xl border px-4 py-3 text-sm ${style}`}>{children}</div>;
+  return <div className={`rounded-2xl border px-4 py-3 text-sm leading-relaxed ${style}`}>{children}</div>;
 }
 
 export function Mono({ children }: { children: ReactNode }) {

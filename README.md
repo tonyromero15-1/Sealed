@@ -71,7 +71,7 @@ python3 scripts/verify.py --realm gno.land/r/g15xk7p2u3q6epjq5kfyew2lku5epakfnat
 | `tavern/v1` (demo token) | `…/tavern/v1` | [DEPLOYMENTS](docs/DEPLOYMENTS.md) |
 | v1 auction #1: 3 bids, 1 no-show | [page](https://onyx.testnets.gno.land/r/g15xk7p2u3q6epjq5kfyew2lku5epakfnat7fj40/sealed/v1:auction/1) | every tx and page in [LIVE-DEMO](docs/LIVE-DEMO.md); verify.py MATCH |
 | v2 auction #1: tie-break on chain | [page](https://onyx.testnets.gno.land/r/g15xk7p2u3q6epjq5kfyew2lku5epakfnat7fj40/sealed/v2:auction/1) | winner predicted before settling, then matched: [LIVE-DEMO-V2](docs/LIVE-DEMO-V2.md) |
-| v2 auction #2: the demo video's auction | [page](https://onyx.testnets.gno.land/r/g15xk7p2u3q6epjq5kfyew2lku5epakfnat7fj40/sealed/v2:auction/2) | |
+| v2 auction #2: the demo video's auction | [page](https://onyx.testnets.gno.land/r/g15xk7p2u3q6epjq5kfyew2lku5epakfnat7fj40/sealed/v2:auction/2) | settled at 0.08 GNOT; verify.py MATCH ([LIVE-DEMO-V2](docs/LIVE-DEMO-V2.md#v2-auction-2-the-demo-videos-auction)) |
 
 ## Known limitations
 

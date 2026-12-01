@@ -188,3 +188,48 @@ bidder2: "7039900ugnot" / TAVERN (6 int64)
 bidder3: "7431200ugnot" / TAVERN (3 int64)
 sealed escrow TAVERN: (0 int64)
 ```
+
+
+---
+
+# v2 auction #2: the demo video's auction
+
+Created 2026-11-30 with `scripts/demo-onyx.sh` (`FUND=0 CLAIMERS=""`): 20 TAVERN,
+reserve 0.05 GNOT, 15 min commit window (until 19:21:25 UTC), 15 min reveal
+window (until 19:36:25 UTC). Two bidder keys committed, bidder1 at 0.1 × 5 and
+bidder2 at 0.08 × 5, revealed when the reveal window opened, and the auction
+was settled after it closed. Nobody claimed automatically.
+
+Only 10 of 20 tokens were bid for, so the clearing price is the lowest bid
+(0.08 GNOT) and 10 TAVERN go back to the seller at Claim.
+
+| Step | Height | Tx hash |
+|---|---:|---|
+| tavern.Faucet | 1530916 | `f7a90f2ffa0a278f087512351a328a48ff87adf435166f51b83bf92242c17915` |
+| tavern.Approve | 1530917 | `8b5fcde45c8ec84bbe60ff243fd772224a198df9c095d95d71dde49144999902` |
+| CreateAuction | 1530918 | `14c7b5af96b3687fec0d2f4866d1a35cec19ae556e457dfee9c8b5f25c6f5ae5` |
+| Commit bidder1 | 1530920 | `de47bdef8f2b76f3221e750920fd28913b2bfde2a9c6de6d617d0caa0ddf3a7a` |
+| Commit bidder2 | 1530921 | `5e1e293e58c5fdecba1dec639ea8f47b217ddeac250aeb4dc19e79b988e9ebf0` |
+| Reveal bidder1 | 1531176 | `c1a87a0d559bf1fb10f64a2bdc7510d17f89dac1ce6f61e190b8ac2b627480cc` |
+| Reveal bidder2 | 1531177 | `076d2a3c2562874e200df8ae31fbf8a40380d4bbccf58cca6221a14619d6a473` |
+| Settle | 1531431 | `c20bc1449f163acf54ea9b8533251b5c846f83a62e683add51bac7a3a2eaacaa` |
+
+```
+SEALED v2 auction #2 on https://rpc.onyx.testnets.gno.land
+  realm   gno.land/r/g15xk7p2u3q6epjq5kfyew2lku5epakfnat7fj40/sealed/v2
+  supply  20  reserve 0.05 GNOT  bids 2 (2 revealed)
+  commitments re-hashed: 2 revealed bids checked
+
+  totals            recomputed        on chain
+  clearingPrice         0.08 GNOT         0.08 GNOT  ok
+  sold                         10                10  ok
+  raised                 0.8 GNOT          0.8 GNOT  ok
+  forfeits                 0 GNOT            0 GNOT  ok
+  burned                   0 GNOT            0 GNOT  ok
+
+  bidder                 bid          want  won   pays          refund        share    check
+  g16cyxw8jd…dely      0.1 GNOT     5    5      0.4 GNOT      0.2 GNOT     0 GNOT  ok
+  g1k2trtw2n…0enm     0.08 GNOT     5    5      0.4 GNOT        0 GNOT     0 GNOT  ok
+
+MATCH: the realm's results equal an independent recomputation from the revealed bids.
+```

@@ -4,6 +4,10 @@ import { useLoader, useNow } from "../hooks";
 import { formatCountdown, formatGNOT, formatInt, formatTime, shortAddr } from "../lib/format";
 import { getAuction, getBid, listBids, phaseAt, type Auction, type Bid } from "../lib/sealed";
 import { BidActions } from "./BidActions";
+import { Stamp, TokenAvatar } from "./brand";
+import { ClearingChart } from "./ClearingChart";
+import { VersionTag } from "./Home";
+import { phaseFraction } from "./phase";
 import { Link, Mono, Notice, PhaseBadge, Stat } from "./ui";
 
 export function AuctionPage({ realm, id, address, onConnect }: { realm: RealmInfo; id: number; address: string | null; onConnect: () => void }) {
@@ -29,23 +33,34 @@ export function AuctionPage({ realm, id, address, onConnect }: { realm: RealmInf
     <section className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <Link to="/" className="w-fit text-sm text-ink-300 hover:text-seal">← All auctions</Link>
 
-      <div className="card min-w-0 p-4 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="font-mono text-sm text-ink-500">
-              Auction #{a.id} · {a.realm.version}
-              {a.realm.version === "v1" && <span className="ml-2 font-sans text-xs text-ink-500">the first live auction, kept as a record</span>}
+      <div className="card min-w-0 p-5 sm:p-8">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-4">
+            <TokenAvatar symbol={a.symbol} size={56} />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <VersionTag a={a} />
+                <span className="font-mono text-xs text-ink-500">auction #{a.id}</span>
+                {a.realm.version === "v1" && <span className="text-xs text-ink-500">the first live auction, kept as a record</span>}
+              </div>
+              <h1 className="mt-1 font-display text-4xl leading-none text-ink-100 sm:text-5xl">
+                {formatInt(a.supply)} {a.symbol}
+              </h1>
             </div>
-            <h1 className="text-2xl font-bold">{formatInt(a.supply)} {a.symbol}</h1>
           </div>
           <div className="text-right">
-            <PhaseBadge phase={phase} />
-            {end > 0 && <div className="mt-2 text-2xl font-semibold tabular-nums text-seal">{formatCountdown(end - now)}</div>}
+            <PhaseBadge phase={phase} fraction={phaseFraction(a, phase, now)} />
+            {end > 0 && (
+              <div className="mt-2">
+                <div className="num text-3xl font-semibold text-wax sm:text-4xl">{formatCountdown(end - now)}</div>
+                <div className="text-[11px] text-ink-500">{phase === "Commit" ? "left to place a sealed bid" : "left to reveal"}</div>
+              </div>
+            )}
           </div>
         </div>
         <Timeline a={a} now={now} />
-        <div className="mt-6 grid grid-cols-2 gap-5 sm:grid-cols-4">
-          <Stat label="Sealed bids" value={`🔒 ${a.sealedBids}`} hint={phase === "Commit" ? "contents hidden" : `${a.revealed} revealed`} />
+        <div className="mt-8 grid grid-cols-2 gap-6 sm:grid-cols-4">
+          <Stat label="Sealed bids" value={a.sealedBids} hint={phase === "Commit" ? "contents hidden until bidding closes" : `${a.revealed} revealed`} />
           <Stat label="Reserve" value={formatGNOT(a.reservePrice)} hint={`per ${a.symbol}`} />
           <Stat label="Commit ends" value={formatTime(a.commitEnd)} />
           <Stat label="Reveal ends" value={formatTime(a.revealEnd)} />
@@ -81,15 +96,16 @@ export function AuctionPage({ realm, id, address, onConnect }: { realm: RealmInf
 function Timeline({ a, now }: { a: Auction; now: number }) {
   const total = a.revealEnd - a.createdAt;
   const pct = (t: number) => Math.min(100, Math.max(0, ((t - a.createdAt) / total) * 100));
+  const at = a.settled ? 100 : pct(now);
   return (
-    <div className="mt-6">
-      <div className="relative h-2 rounded-full bg-ink-800">
-        <div className="absolute inset-y-0 left-0 rounded-full bg-seal/70" style={{ width: `${a.settled ? 100 : pct(now)}%` }} />
-        <div className="absolute inset-y-[-3px] w-0.5 bg-ink-100" style={{ left: `${pct(a.commitEnd)}%` }} />
+    <div className="mt-8">
+      <div className="relative h-2.5 rounded-full bg-ink-800">
+        <div className="absolute inset-y-0 left-0 rounded-full bg-wax shadow-[0_0_12px_rgba(240,138,60,.45)]" style={{ width: `${at}%` }} />
+        <div className="absolute -top-1 h-[18px] w-0.5 rounded bg-ink-100/80" style={{ left: `${pct(a.commitEnd)}%` }} />
       </div>
-      <div className="mt-2 flex justify-between text-xs text-ink-500">
-        <span>Commit</span>
-        <span>Reveal</span>
+      <div className="mt-2 flex justify-between text-[11px] font-medium uppercase tracking-wider text-ink-500">
+        <span>Seal</span>
+        <span>Open</span>
         <span>Settle</span>
       </div>
     </div>
@@ -99,16 +115,23 @@ function Timeline({ a, now }: { a: Auction; now: number }) {
 function Results({ a, bids, me }: { a: Auction; bids: Bid[]; me: string | null }) {
   const sorted = [...bids].sort((x, y) => (x.revealed !== y.revealed ? (x.revealed ? -1 : 1) : x.price === y.price ? 0 : x.price > y.price ? -1 : 1));
   return (
-    <div className="card min-w-0 p-4 sm:p-6">
-      <h2 className="text-lg font-semibold">✅ Results</h2>
-      <div className="mt-4 grid grid-cols-2 gap-5 sm:grid-cols-4">
-        <Stat label="Clearing price" value={<span className="text-seal">{formatGNOT(a.clearingPrice)}</span>} hint={`every winner pays this per ${a.symbol}`} />
+    <div className="card relative min-w-0 p-5 sm:p-8">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <div className="eyebrow">Opened together · settled on chain</div>
+          <h2 className="mt-1 font-display text-3xl text-ink-100 sm:text-4xl">Results</h2>
+        </div>
+        <Stamp className="mt-1" />
+      </div>
+      {a.sold > 0n ? <ClearingChart a={a} bids={bids} me={me} /> : <div className="mt-6"><Notice>No bid reached the reserve price, so nothing was sold and every token goes back to the seller.</Notice></div>}
+      <div className="mt-8 grid grid-cols-2 gap-6 sm:grid-cols-4">
+        <Stat label="Clearing price" value={<span className="text-wax">{formatGNOT(a.clearingPrice)}</span>} hint={`every winner pays this per ${a.symbol}`} />
         <Stat label="Sold" value={`${formatInt(a.sold)} / ${formatInt(a.supply)}`} />
         <Stat label="Total raised" value={formatGNOT(a.raised)} hint={a.sellerClaimed ? "seller claimed ✓" : "to the seller"} />
         <Stat label="Forfeits" value={formatGNOT(a.forfeits)} hint={a.burned > 0n ? `${formatGNOT(a.burned)} burned` : "shared by winners"} />
       </div>
       {/* Phones: one card per bid */}
-      <div className="mt-6 grid gap-2 sm:hidden">
+      <div className="mt-8 grid gap-2 sm:hidden">
         {sorted.map((b) => (
           <div key={b.bidder} className={`rounded-xl border p-3 text-sm ${b.bidder === me ? "border-seal/50 bg-seal-dim/40" : "border-ink-700"}`}>
             <div className="flex items-center justify-between gap-2">
@@ -124,7 +147,7 @@ function Results({ a, bids, me }: { a: Auction; bids: Bid[]; me: string | null }
         ))}
       </div>
       {/* Wider screens: the full table */}
-      <div className="mt-6 hidden overflow-x-auto sm:block">
+      <div className="mt-8 hidden overflow-x-auto sm:block">
         <table className="w-full min-w-[640px] whitespace-nowrap text-sm">
           <thead className="text-left text-xs uppercase tracking-wide text-ink-500">
             <tr>

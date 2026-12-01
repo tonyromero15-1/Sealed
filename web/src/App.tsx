@@ -4,6 +4,7 @@ import { Home } from "./components/Home";
 import { LaunchPage } from "./components/LaunchPage";
 import { Link, Notice } from "./components/ui";
 import { WalletHelp } from "./components/WalletHelp";
+import { WaxSeal } from "./components/brand";
 import { CHAIN_ID, REALM_V1, REALM_V2 } from "./config";
 import { useRoute } from "./hooks";
 import { connect, hasAdena, onAccountChange } from "./lib/adena";
@@ -59,10 +60,10 @@ export default function App() {
   }, [wallet]);
 
   return (
-    <div className="mx-auto min-h-screen max-w-4xl px-4 pb-20 sm:px-6">
+    <div className="mx-auto min-h-screen max-w-5xl px-4 pb-24 sm:px-8">
       <header className="flex flex-wrap items-center justify-between gap-3 py-5 sm:py-6">
-        <Link to="/" className="flex items-center gap-2 text-lg font-bold tracking-[0.2em]">
-          <span className="grid h-8 w-8 place-items-center rounded-full bg-seal text-ink-950">◉</span>
+        <Link to="/" className="flex items-center gap-2.5 text-lg font-bold tracking-[0.22em] text-ink-100">
+          <WaxSeal size={34} />
           SEALED
         </Link>
         <div className="flex items-center gap-2 sm:gap-3">
@@ -104,8 +105,9 @@ export default function App() {
           </Notice>
         )}
       </main>
-      <footer className="mt-16 text-center text-xs text-ink-500">
-        Sealed-bid, uniform-price auctions on Gno.land · every winner pays the same price
+      <footer className="mt-24 flex flex-col items-center gap-3 text-center text-xs text-ink-500">
+        <WaxSeal size={28} />
+        <div>Sealed-bid, uniform-price auctions on Gno.land · every winner pays the same price</div>
       </footer>
     </div>
   );

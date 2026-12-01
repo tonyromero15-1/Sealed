@@ -88,10 +88,44 @@ width (390 px) with no sideways scrolling.
 The v2 read functions resolved everything that was on the "missing" list
 (count, auction, bid with outcome, paged bidders, plain numbers).
 
-## Screenshots
+## Design
 
-| Desktop | Phone |
-|---|---|
-| ![Home](../docs/img/web-home.png) | ![Home on a phone](../docs/img/web-home-phone.png) |
-| ![v2 auction #1 results](../docs/img/web-v2-results.png) | ![Results on a phone](../docs/img/web-v2-results-phone.png) |
-| ![Launch page](../docs/img/web-launch.png) | ![Faucet hint for a new wallet](../docs/img/web-launch-phone-faucet.png) |
+Brand idea: **SEALED = wax seals and envelopes.** Warm "ink on old paper" darks,
+a sealing-wax gradient (deep red to amber) for accents, a faint paper grain,
+Instrument Serif for headlines and JetBrains Mono for numbers.
+
+- **Hero:** a 6-second looping "Bots vs SEALED" animation (`BotsVsSealed.tsx`).
+  On top, a normal launch: a bot buys at 0.01s, the price spikes, and humans
+  buy the top. Below it, SEALED: envelopes drop in, open together, and every
+  bid slides onto one glowing clearing-price line.
+- **Live proof strip** (`ProofStrip.tsx`): auctions settled, GNOT sealed in
+  bids and bids revealed, read from the chain on each load, plus a link to
+  `verify.py`.
+- **Clearing-price chart** on results (`ClearingChart.tsx`): bids as bars
+  (width = tokens asked, height = price), the filled part in wax, and a
+  glowing line at the clearing price, labeled "everyone pays this".
+- **Moments:** pressing Seal my bid plays an envelope closing and a wax seal
+  stamping down (`SealMoment.tsx`, about 600 ms). A "SETTLED" stamp presses
+  onto the results. Phase badges have icons and a countdown ring.
+- **Auction cards:** a token avatar, a big countdown, and a clear `v2` /
+  `v1 · archive` tag.
+- **Motion respects `prefers-reduced-motion`:** the hero shows its final frame,
+  still, and the seal moment is skipped. Tested at 390 px phone width with no
+  sideways scrolling.
+
+### Before and after
+
+The seal moment is staged in both shots. Every auction was settled when they
+were taken, so the screenshot script showed v2 auction #2 as if its bidding
+window were still open, by rewriting the chain reads inside the test browser.
+Nothing was sent to the chain.
+
+| | Before | After |
+|---|---|---|
+| Home | ![before](../docs/img/before-home.png) | ![after](../docs/img/after-home.png) |
+| Results | ![before](../docs/img/before-results.png) | ![after](../docs/img/after-results.png) |
+| Seal moment | ![before](../docs/img/before-seal.png) | ![after](../docs/img/after-seal.png) |
+
+| Phone: home | Phone: results | Launch | Phone: first-time help |
+|---|---|---|---|
+| ![](../docs/img/after-home-phone.png) | ![](../docs/img/after-results-phone.png) | ![](../docs/img/web-launch.png) | ![](../docs/img/web-launch-phone-faucet.png) |
