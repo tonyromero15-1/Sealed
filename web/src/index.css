@@ -2,11 +2,46 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer base {
+  body {
+    background:
+      radial-gradient(1100px 520px at 85% -12%, rgba(226, 83, 42, 0.13), transparent 62%),
+      radial-gradient(800px 480px at -15% 18%, rgba(245, 165, 36, 0.06), transparent 60%),
+      #0f0b0a;
+    background-attachment: fixed;
+  }
+  /* Paper grain: fixed noise texture over everything, very faint. */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 0.07;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 0.93  0 0 0 0 0.85  0 0 0 1 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  }
+  #root { position: relative; z-index: 1; }
+  ::selection { background: rgba(240, 138, 60, 0.35); }
+}
+
 @layer components {
-  .card { @apply rounded-2xl border border-ink-700 bg-ink-900; }
-  .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40; }
-  .btn-primary { @apply btn bg-seal text-ink-950 hover:bg-seal-soft; }
-  .btn-ghost { @apply btn border border-ink-700 text-ink-100 hover:border-seal hover:text-seal; }
-  .input { @apply w-full rounded-xl border border-ink-700 bg-ink-950 px-3 py-2.5 font-mono text-sm text-ink-100 outline-none focus:border-seal; }
-  .label { @apply mb-1 block text-xs font-medium uppercase tracking-wide text-ink-300; }
+  .card { @apply rounded-3xl border border-ink-700/80 bg-ink-900/90 shadow-card backdrop-blur-[2px]; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-3 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-seal disabled:cursor-not-allowed disabled:opacity-40; }
+  .btn-primary { @apply btn bg-wax text-ink-950 shadow-wax hover:brightness-110; }
+  .btn-ghost { @apply btn border border-ink-700 bg-ink-900/60 text-ink-100 hover:border-seal hover:text-seal; }
+  .input { @apply w-full rounded-2xl border border-ink-700 bg-ink-950/80 px-4 py-3 font-mono text-sm text-ink-100 outline-none transition placeholder:text-ink-500 focus:border-seal focus:ring-2 focus:ring-seal/20; }
+  .label { @apply mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-300; }
+  .text-wax { @apply bg-wax bg-clip-text text-transparent; }
+  .eyebrow { @apply text-[11px] font-semibold uppercase tracking-[0.18em] text-seal; }
+  .num { font-variant-numeric: tabular-nums; @apply font-mono; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

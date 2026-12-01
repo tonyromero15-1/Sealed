@@ -117,7 +117,8 @@ export function LaunchPage({ address, onConnect }: { address: string | null; onC
     <section className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <Link to="/" className="w-fit text-sm text-ink-300 hover:text-seal">← All auctions</Link>
       <div>
-        <h1 className="text-2xl font-bold sm:text-3xl">Launch a token</h1>
+        <div className="eyebrow mb-2">For sellers</div>
+        <h1 className="font-display text-5xl leading-none text-ink-100 sm:text-6xl">Launch a token</h1>
         <p className="mt-2 max-w-2xl text-sm text-ink-300">
           Sell a fixed supply of your GRC20 in a sealed-bid auction. Buyers can't see each other's bids, and everyone who
           wins pays the same price, so there's nothing for bots to snipe. Unsold tokens come back to you.
@@ -126,7 +127,7 @@ export function LaunchPage({ address, onConnect }: { address: string | null; onC
 
       {v2.error && <Notice tone="warn">SEALED v2 isn't readable on chain right now ({v2.error}). Launching is disabled until it is.</Notice>}
 
-      <div className="card grid gap-5 p-5 sm:p-6">
+      <div className="card grid gap-6 p-6 sm:p-8">
         <div>
           <span className="label">Token</span>
           <div className="grid gap-2 sm:grid-cols-2">

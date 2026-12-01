@@ -1,3 +1,4 @@
+import { AnimatePresence, useReducedMotion } from "framer-motion";
 import { useMemo, useState } from "react";
 import { MIN_DEPOSIT, FORFEIT_PERCENT, CHAIN_ID } from "../config";
 import { sendCall } from "../lib/adena";
@@ -5,6 +6,8 @@ import { makeCommitment, randomSalt } from "../lib/commitment";
 import { formatGNOT, formatInt, parseGNOT, parseUnits } from "../lib/format";
 import type { Auction, Bid, Phase } from "../lib/sealed";
 import { backupFileName, downloadBackup, loadBid, parseBackup, saveBid, type SavedBid } from "../lib/vault";
+import { Envelope, WaxSeal } from "./brand";
+import { SealMoment } from "./SealMoment";
 import { Mono, Notice } from "./ui";
 
 interface Props {
@@ -20,7 +23,7 @@ interface Props {
 export function BidActions(p: Props) {
   if (!p.address) {
     return (
-      <div className="card p-5">
+      <div className="card p-6 sm:p-8">
         <p className="mb-3 text-sm text-ink-300">Connect your Adena wallet to bid on this auction.</p>
         <button className="btn-primary" onClick={p.onConnect}>Connect Adena</button>
       </div>
@@ -58,12 +61,15 @@ function useTx(onDone: (m: string) => void) {
 
 function Sealed({ bid }: { bid: Bid }) {
   return (
-    <div className="card p-5">
-      <div className="text-sm font-semibold text-seal">🔒 Your bid is sealed</div>
+    <div className="card flex items-start gap-4 p-6">
+      <div className="shrink-0 pt-1"><Envelope width={58} /></div>
+      <div className="min-w-0">
+      <div className="font-display text-2xl text-ink-100">Your bid is sealed</div>
       <p className="mt-1 text-sm text-ink-300">
         Deposit {formatGNOT(bid.deposit)}. Come back when the reveal phase opens and press Reveal. Keep your backup file.
       </p>
       <div className="mt-3"><Mono>commitment {bid.commitment}</Mono></div>
+      </div>
     </div>
   );
 }
@@ -79,6 +85,8 @@ function SealForm({ auction, address, onDone }: Props & { address: string }) {
   const [pending, setPending] = useState<SavedBid | null>(null);
   const [downloaded, setDownloaded] = useState(false);
   const [ack, setAck] = useState(false);
+  const [stamping, setStamping] = useState(false);
+  const reduceMotion = useReducedMotion();
   const { busy, err, run } = useTx(onDone);
 
   const calc = useMemo(() => {
@@ -124,6 +132,11 @@ function SealForm({ auction, address, onDone }: Props & { address: string }) {
     setDownloaded(true);
     setAck(false);
     setPending(b);
+    // The seal moment: envelope closes, wax stamps down (~600ms), then the backup step.
+    if (!reduceMotion) {
+      setStamping(true);
+      setTimeout(() => setStamping(false), 950);
+    }
   };
 
   const send = () =>
@@ -131,8 +144,12 @@ function SealForm({ auction, address, onDone }: Props & { address: string }) {
     run("Sealed bid", () => sendCall(address, auction.realm.path, "Commit", [String(auction.id), pending.commitment], BigInt(pending.deposit)));
 
   return (
-    <div className="card p-5">
-      <h3 className="text-base font-semibold">Seal my bid</h3>
+    <div className="card relative overflow-hidden p-6 sm:p-8">
+      <AnimatePresence>{stamping && <SealMoment />}</AnimatePresence>
+      <div className="flex items-center gap-3">
+        <WaxSeal size={34} />
+        <h3 className="font-display text-3xl text-ink-100">Seal my bid</h3>
+      </div>
       <p className="mt-1 text-sm text-ink-300">
         Nobody sees your price or amount until you reveal. Everyone who wins pays the same clearing price, so bid what
         the tokens are worth to you.
@@ -179,7 +196,7 @@ function SealForm({ auction, address, onDone }: Props & { address: string }) {
           )}
 
           <button className="btn-primary" disabled={!("ok" in calc) || !calc.ok} onClick={prepare}>
-            🔒 Seal my bid
+            Seal my bid
           </button>
         </div>
       ) : (
@@ -242,8 +259,8 @@ function RevealPanel({ auction, address, myBid, onDone }: Props & { address: str
   };
 
   return (
-    <div className="card p-5">
-      <h3 className="text-base font-semibold">Reveal my bid</h3>
+    <div className="card p-6 sm:p-8">
+      <h3 className="font-display text-3xl text-ink-100">Reveal my bid</h3>
       <p className="mt-1 text-sm text-ink-300">
         Open your sealed bid before the window closes, or {FORFEIT_PERCENT}% of your {formatGNOT(myBid.deposit)} deposit goes to the winners.
       </p>
@@ -294,8 +311,8 @@ function RevealPanel({ auction, address, myBid, onDone }: Props & { address: str
 function SettlePanel({ auction, address, onDone }: Props & { address: string }) {
   const { busy, err, run } = useTx(onDone);
   return (
-    <div className="card p-5">
-      <h3 className="text-base font-semibold">Reveal window closed</h3>
+    <div className="card p-6 sm:p-8">
+      <h3 className="font-display text-3xl text-ink-100">Reveal window closed</h3>
       <p className="mt-1 text-sm text-ink-300">Anyone can settle. Settling moves no funds; it fixes the clearing price and every allocation.</p>
       <button className="btn-primary mt-4" disabled={busy} onClick={() => run("Settle", () => sendCall(address, auction.realm.path, "Settle", [String(auction.id)]))}>
         {busy ? "Waiting for Adena…" : "Settle auction"}
@@ -317,8 +334,8 @@ function ClaimPanel({ auction, address, myBid, onDone }: Props & { address: stri
     return <Notice tone={myBid || isSeller ? "ok" : "info"}>{myBid || isSeller ? "✓ Everything you were owed has been claimed." : "This account has nothing to claim here."}</Notice>;
   }
   return (
-    <div className="card p-5">
-      <h3 className="text-base font-semibold">Claim</h3>
+    <div className="card p-6 sm:p-8">
+      <h3 className="font-display text-3xl text-ink-100">Claim</h3>
       <div className="mt-3 rounded-xl border border-ink-700 bg-ink-950 p-4 text-sm">
         {myBid && !myBid.claimed && (
           <>
